@@ -8,6 +8,7 @@ const PRODUCTOS = {
 };
 const OTRA_ZONA = "__otra__";
 const TOPE_FILAS = 200;
+const TOPE_OPCIONES = 6; // en Registro salen pocas: la lista completa solo se ve en Personas
 
 const $ = (s, d = document) => d.querySelector(s);
 const formato = new Intl.NumberFormat("es-DO");
@@ -32,7 +33,8 @@ let servidor = vacio(), cola = [];
 try { cola = JSON.parse(localStorage.getItem("cola")) || []; } catch { /* sin memoria local */ }
 let cargado = false, conectado = null, trabajando = false;
 let seccion = "registro", zonas = null, modo = null, abiertaA = 0;
-const filtro = { gente: "", historial: "" };
+let elegida = null, ultima = null, notaPuesta; // elegida: la que se tocó entre varias que coinciden; ultima: la última entrega hecha aquí
+const filtro = { estado: "", historial: "" };
 
 /* ---------- Datos: lo que dice el servidor más lo que falta por enviar ---------- */
 
@@ -71,11 +73,12 @@ function buscar(cosas, escrito, texto) {
   const justas = con(igualar, 1);
   return justas.length ? justas : con(sonido, 3);
 }
-const textoPersona = p => `${p.nombre} ${p.nota} ${p.zona} ${p.telefono} ${p.telefono.replace(/\D/g, "")}`;
-function buscarGente(gente, escrito) {
+const textoPersona = p => `${p.nombre} ${p.nota} ${p.telefono} ${p.telefono.replace(/\D/g, "")}`;
+// lejos 0: el nombre empieza así; 1: una palabra empieza así; 2: está dentro del nombre; 3: coincide por la nota, el teléfono o el sonido.
+function buscarGente(gente, escrito, texto = textoPersona) {
   const palabras = igualar(escrito).split(" ");
   const lejos = p => { const n = ` ${igualar(p.nombre)}`; return n.startsWith(` ${palabras.join(" ")}`) ? 0 : palabras.every(x => n.includes(` ${x}`)) ? 1 : palabras.every(x => n.includes(x)) ? 2 : 3; };
-  return buscar(gente, escrito, textoPersona).map(p => [lejos(p), p]).sort((a, b) => a[0] - b[0] || a[1].listo - b[1].listo).map(x => x[1]);
+  return buscar(gente, escrito, texto).map(p => ({ p, lejos: lejos(p) })).sort((a, b) => a.lejos - b.lejos || a.p.listo - b.p.listo);
 }
 
 async function pedir(ruta, cuerpo) {
@@ -134,11 +137,10 @@ function irASeccion() {
   pintar();
 }
 let relojAviso;
-function avisar(texto, { malo = false, deshacer } = {}) {
-  const a = $("#aviso");
-  a.innerHTML = `<span>${esc(texto)}</span>${deshacer ? `<button type="button" data-deshacer="${esc(deshacer)}">Deshacer</button>` : ""}`;
-  a.className = malo ? "ver malo" : "ver";
-  clearTimeout(relojAviso); relojAviso = setTimeout(() => { a.className = malo ? "malo" : ""; }, deshacer ? 7000 : 4000);
+function avisar(texto, { malo = false } = {}) {
+  const a = $("#aviso"), clase = malo ? "malo" : "";
+  a.textContent = texto; a.className = `ver ${clase}`;
+  clearTimeout(relojAviso); relojAviso = setTimeout(() => { a.className = clase; }, 4000);
 }
 function pintarEstado() {
   const e = $("#estado"), n = cola.length;
@@ -164,9 +166,10 @@ function cuando(iso) {
   return f.toDateString() === new Date().toDateString() ? hora : `${f.toLocaleDateString("es-DO", { day: "numeric", month: "short" })}, ${hora}`;
 }
 const cuantas = (n, uno, varios) => n > TOPE_FILAS ? `Se ven ${TOPE_FILAS} de ${num(n)}. Escribe un nombre para encontrar el resto.` : cuenta(n, uno, varios);
+const chip = (cual, clave, texto) => `<button type="button" data-filtro="${cual}" data-clave="${esc(clave)}" aria-pressed="${clave === filtro[cual]}">${esc(texto)}</button>`;
 function pintarFiltro(cual, grupos) {
   if (!grupos.some(g => g.clave === filtro[cual])) filtro[cual] = "";
-  $("#chips-" + cual).innerHTML = grupos.length < 2 ? "" : [{ clave: "", zona: "Todas" }, ...grupos].map(g => `<button type="button" data-filtro="${cual}" data-clave="${esc(g.clave)}" aria-pressed="${g.clave === filtro[cual]}">${esc(g.zona)}</button>`).join("");
+  $("#chips-" + cual).innerHTML = grupos.length < 2 ? "" : [{ clave: "", zona: "Todas" }, ...grupos].map(g => chip(cual, g.clave, g.zona)).join("");
 }
 const enFiltro = cual => c => !filtro[cual] || igualar(c.zona) === filtro[cual];
 
@@ -180,23 +183,36 @@ function tablaZonas(grupos, campo) {
     <tbody>${grupos.map(g => `<tr><th scope="row">${esc(g.zona)}${debajo(g)}</th>${celdas(g[campo])}</tr>`).join("")}</tbody>
     ${grupos.length > 1 ? `<tfoot><tr><th scope="row">Total</th>${celdas(porTipo(t => grupos.reduce((a, g) => a + g[campo][t], 0)))}</tr></tfoot>` : ""}</table>`;
 }
+const lineaPersona = p => [esc(p.zona), esc(p.nota), ...p.telefono.split(" / ").filter(Boolean).map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`)].filter(Boolean).join(" · ");
 function filaPersona(p) {
-  const debajo = [p.zona, p.nota, p.recibidas.length && !p.listo && "ya recibió una parte"].filter(Boolean).join(" · ");
-  return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${esc(debajo)}</small></span>${p.listo ? `<span class="recibida">${icono("listo")}Ya recibió</span>` : `<span class="toca">${(detalle(p.falta).length ? detalle(p.falta) : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>`}${icono("ir")}</button></li>`;
+  const cantidades = detalle(p.falta);
+  return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${esc([p.zona, p.nota].filter(Boolean).join(" · "))}</small></span>${p.listo ? `<span class="recibida">${icono("listo")}Ya recibió</span>` : `<span class="toca">${(cantidades.length ? cantidades : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>`}${icono("ir")}</button></li>`;
 }
-function pintarRegistro({ gente }, grupos) {
-  const escrito = limpio($("#quien").value);
+// Lo que hay que darle a la persona, con el botón para confirmar.
+function tarjetaPersona(p) {
+  const falta = TIPOS.filter(t => p.falta[t]), id = esc(p.id);
+  return `<li class="elegida"><div><h2>${falta.length ? "Dale a " : ""}${esc(p.nombre)}</h2><p class="nota">${lineaPersona(p)}</p></div>
+    ${p.recibidas.length ? `<div class="recibio"><p>${icono("listo")}${p.listo ? "Ya recibió lo suyo" : "Ya recibió una parte"}</p>${p.recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc(cuando(e.creado))}</small></span><button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button></div>`).join("")}</div>` : ""}
+    ${falta.length ? `<ul class="dale">${falta.map(t => `<li><strong>${num(p.falta[t])}</strong>${palabraDe(t, p.falta[t])}</li>`).join("")}</ul><button class="boton" type="button" data-confirmar="${id}">Confirmar entrega</button>` : ""}
+    <button class="claro" type="button" data-otra="${id}">${p.listo ? "Darle algo más" : falta.length ? "Dar otra cantidad" : "Poner la cantidad"}</button></li>`;
+}
+function pintarRegistro({ gente, entregas }, grupos) {
+  const escrito = limpio($("#quien").value), halladas = escrito.length > 1 ? buscarGente(gente, escrito) : [];
+  // Si el nombre escrito es de una sola persona, sale de una vez lo que hay que entregarle.
+  const mejores = halladas.filter(x => x.lejos === halladas[0].lejos);
+  const sola = (halladas.find(x => x.p.id === elegida) || (mejores.length === 1 ? mejores[0] : null))?.p, otras = halladas.map(x => x.p).filter(p => p !== sola);
+  if (ultima && !entregas.some(e => e.id === ultima.id)) ultima = null;
   $("#v-registro").classList.toggle("buscando", Boolean(escrito));
   $("#repartido-tabla").innerHTML = grupos.length ? tablaZonas(grupos, "dado") : `<p class="vacio">Aquí verás cuánto se ha repartido en cada zona.</p>`;
-  pintarFiltro("gente", grupos.filter(g => g.listos < g.gente.length));
-  $("#chips-gente").hidden = Boolean(escrito); // la búsqueda mira todas las zonas
-  const halladas = escrito ? buscarGente(gente, escrito) : gente.filter(p => !p.listo && enFiltro("gente")(p));
-  $("#gente-titulo").textContent = escrito ? "Personas encontradas" : "Faltan por recibir";
-  $("#gente-cuantas").textContent = cuantas(halladas.length, "persona", "personas");
-  $("#gente-lista").innerHTML = halladas.slice(0, TOPE_FILAS).map(filaPersona).join("")
-    + (escrito ? `<li><button type="button" class="persona" data-nueva>${icono("mas")}<span>Registrar a «${esc(escrito)}»<small>Si no está en la lista</small></span></button></li>`
-      : !gente.length ? `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>`
-      : !halladas.length ? `<li class="vacio">Todas las personas de la lista recibieron lo suyo.</li>` : "");
+  const nota = escrito.length === 1 ? "Sigue escribiendo el nombre."
+    : escrito ? (!halladas.length ? "Nadie en la lista coincide con ese nombre." : sola ? "" : `Coinciden ${dePersonas(otras.length)}. ${otras.length > TOPE_OPCIONES ? "Escribe más del nombre." : "Toca la correcta."}`)
+    : ultima ? `<div class="hecho">${icono("listo")}<span>Entregado a ${esc(ultima.dicho)}</span><button type="button" class="enlace" data-deshacer="${esc(ultima.id)}">Deshacer</button></div>`
+    : gente.length ? "Escribe el nombre y aquí sale lo que hay que entregarle." : "";
+  if (nota !== notaPuesta) $("#busqueda-nota").innerHTML = notaPuesta = nota;
+  $("#gente-lista").innerHTML = escrito.length > 1
+    ? (sola ? tarjetaPersona(sola) : "") + (sola && otras.length ? `<li class="nota tambien">También coinciden:</li>` : "") + otras.slice(0, TOPE_OPCIONES).map(filaPersona).join("")
+      + `<li><button type="button" class="persona" data-nueva>${icono("mas")}<span>Registrar a «${esc(escrito)}»<small>Si no está en la lista</small></span></button></li>`
+    : !escrito && !gente.length ? `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>` : "";
 }
 
 const cantidadesFila = c => TIPOS.map(t => `<td class="n" data-n="${Number(c[t])}" data-p="${palabraDe(t, c[t])}">${num(c[t])}</td>`).join("");
@@ -210,13 +226,16 @@ function pintarHistorial({ entregas }, grupos) {
     : tabla(["Hora", "Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(e => `<tr><td class="hora">${porEnviar.has(e.id) ? "Enviando…" : esc(cuando(e.creado))}</td><td class="nombre">${esc(e.nombre)}</td><td class="zona">${esc(e.zona)}</td>${cantidadesFila(e)}
       <td class="accion"><button type="button" data-entrega="${esc(e.id)}" aria-label="Corregir la entrega de ${esc(e.nombre)}">Corregir</button></td></tr>`));
 }
+const ESTADOS = { "": ["Todas", () => true], faltan: ["Faltan", p => !p.listo], listos: ["Ya recibieron", p => p.listo] };
 function pintarLista({ gente }, grupos) {
-  const conGente = grupos.filter(g => g.gente.length), escrito = limpio($("#buscar-lista").value), halladas = escrito ? buscarGente(gente, escrito) : gente;
+  const conGente = grupos.filter(g => g.gente.length), escrito = limpio($("#buscar-lista").value);
+  const halladas = (escrito ? buscarGente(gente, escrito, p => `${textoPersona(p)} ${p.zona}`).map(x => x.p) : gente).filter(ESTADOS[filtro.estado][1]);
   $("#lista-zonas").innerHTML = conGente.length ? tablaZonas(conGente, "toca") : `<p class="vacio">Todavía no hay personas. Pega la lista con los nombres y las cantidades.</p>`;
   $("#personas").hidden = !gente.length;
+  $("#chips-estado").innerHTML = Object.entries(ESTADOS).map(([clave, [texto, va]]) => chip("estado", clave, `${texto} (${num(gente.filter(va).length)})`)).join("");
   $("#lista-nota").textContent = cuantas(halladas.length, "persona", "personas");
-  $("#lista-personas").innerHTML = !halladas.length ? `<p class="vacio">Nadie coincide con esa búsqueda.</p>`
-    : tabla(["Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(p => `<tr><td class="nombre">${esc(p.nombre)}${p.nota || p.telefono ? `<small>${esc([p.nota, p.telefono].filter(Boolean).join(" · "))}</small>` : ""}</td><td class="zona">${esc(p.zona)}</td>${cantidadesFila(p)}
+  $("#lista-personas").innerHTML = !halladas.length ? `<p class="vacio">${escrito ? "Nadie coincide con esa búsqueda." : filtro.estado === "faltan" ? "Todas las personas ya recibieron lo suyo." : "Todavía nadie ha recibido."}</p>`
+    : tabla(["Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(p => `<tr><td class="nombre">${esc(p.nombre)}${p.nota || p.telefono ? `<small>${esc([p.nota, p.telefono].filter(Boolean).join(" · "))}</small>` : ""}${p.recibidas.length ? `<small class="ya">${p.listo ? "Ya recibió" : "Ya recibió una parte"}</small>` : ""}</td><td class="zona">${esc(p.zona)}</td>${cantidadesFila(p)}
       <td class="accion"><button type="button" data-cambiar="${esc(p.id)}" aria-label="Cambiar a ${esc(p.nombre)}">Cambiar</button></td></tr>`));
 }
 function pintarReporte({ gente, entregas }, grupos) {
@@ -275,42 +294,33 @@ $("#zona").addEventListener("change", () => { verZonaNueva(); error("zona", fals
 $("#nombre").addEventListener("input", () => error("nombre", false));
 $("#zona-nueva").addEventListener("input", () => error("zona", false));
 
-// tipo: «entregar» a alguien de la lista, «nueva» para quien no está, «corregir» una entrega o «persona» para cambiar la lista.
+// tipo: «entregar» otra cantidad a alguien de la lista, «nueva» para quien no está, «corregir» una entrega o «persona» para cambiar la lista.
 function abrir(nuevo) {
   modo = nuevo; abiertaA = Date.now();
-  const { tipo, persona, entrega, ajustar } = modo, entregando = tipo === "entregar", completo = entregando && persona.listo && !ajustar;
-  const falta = entregando ? TIPOS.filter(t => persona.falta[t]) : [], recibidas = entregando ? persona.recibidas : [];
-  const conPasos = !entregando || ajustar || (!completo && !falta.length), escribe = !entregando && !entrega?.persona_id;
+  const { tipo, persona, entrega } = modo, entregando = tipo === "entregar", escribe = !entregando && !entrega?.persona_id, falta = entregando ? detalle(persona.falta) : [];
 
   $("#ficha-titulo").textContent = entregando ? persona.nombre : { nueva: "Registrar entrega", corregir: "Corregir entrega", persona: persona ? "Cambiar en la lista" : "Agregar a la lista" }[tipo];
-  const llamar = (persona?.telefono || "").split(" / ").filter(Boolean).map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`);
-  const linea = entregando ? [esc(persona.zona), esc(persona.nota), ...llamar] : tipo === "corregir" ? [!escribe && esc(entrega.nombre), !escribe && esc(entrega.zona), esc(cuando(entrega.creado))] : tipo === "nueva" ? ["Esta persona no está en la lista."] : [];
-  $("#ficha-detalle").innerHTML = linea.filter(Boolean).join(" · ");
+  const linea = entregando ? [persona.listo ? `Ya recibió ${juntar(detalle(sumar(persona.recibidas)))}` : falta.length ? `${persona.recibidas.length ? "Le falta" : "Le toca"}: ${juntar(falta)}` : persona.zona]
+    : tipo === "corregir" ? [!escribe && entrega.nombre, !escribe && entrega.zona, cuando(entrega.creado)] : tipo === "nueva" ? ["Esta persona no está en la lista."] : [];
+  $("#ficha-detalle").textContent = linea.filter(Boolean).join(" · ");
   $("#ficha-detalle").hidden = !linea.length;
-
-  const queda = recibidas.length ? "Le falta" : "Le toca";
-  $("#ficha-toca").innerHTML = (recibidas.length ? `<div class="recibio"><p>${icono("listo")}${persona.listo ? "Ya recibió lo suyo" : "Ya recibió una parte"}</p>${recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc(cuando(e.creado))}</small></span><button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button></div>`).join("")}</div>` : "")
-    + (!falta.length ? "" : ajustar ? `<p>${queda}: ${juntar(detalle(persona.falta))}.</p>` : `<div class="dale"><p>${queda}</p><ul>${falta.map(t => `<li><strong>${num(persona.falta[t])}</strong>${palabraDe(t, persona.falta[t])}</li>`).join("")}</ul></div>`);
 
   $("#datos").hidden = !escribe; $("#extras").hidden = tipo !== "persona";
   if (escribe) {
-    const zona = (entrega || persona || modo).zona || (zonas.length === 1 ? zonas[0] : "");
+    const zona = (entrega || persona)?.zona || (zonas.length === 1 ? zonas[0] : "");
     $("#nombre").value = (entrega || persona || modo).nombre || "";
     $("#telefono").value = persona?.telefono || ""; $("#nota").value = persona?.nota || "";
     $("#zona").value = buscarZona(zona) || ""; $("#zona-nueva").value = "";
     verZonaNueva();
   }
-  $("#productos").hidden = !conPasos;
   for (const t of TIPOS) ponerCantidad($("#p-" + t), entregando ? persona.falta[t] : (entrega || persona)?.[t] || 0);
   for (const c of ["nombre", "zona", "cantidad"]) error(c, false);
-  $("#registrar").hidden = completo;
   $("#registrar").textContent = { persona: "Guardar", corregir: "Guardar cambios" }[tipo] || "Confirmar entrega";
-  $("#edicion").innerHTML = entregando ? (conPasos ? "" : `<button class="claro" type="button" data-ajustar>${completo ? "Darle algo más" : "Dar otra cantidad"}</button>`)
-    : tipo === "corregir" ? `<button class="claro rojo" type="button" data-quitar>Quitar entrega</button>`
-    : tipo === "persona" && persona ? `<button class="claro rojo" type="button" data-quitar>Quitar de la lista</button>` : "";
-  $("#edicion").hidden = !$("#edicion").innerHTML;
+  const quitable = { corregir: "Quitar entrega", persona: persona && "Quitar de la lista" }[tipo];
+  $("#edicion").innerHTML = quitable ? `<button class="claro rojo" type="button" data-quitar>${quitable}</button>` : "";
+  $("#edicion").hidden = !quitable;
   if (!$("#ficha").open) $("#ficha").showModal();
-  (entregando && !completo ? $("#registrar") : tipo === "persona" && !persona ? $("#nombre") : $("#ficha-titulo")).focus({ preventScroll: true });
+  (tipo === "persona" && !persona ? $("#nombre") : $("#ficha-titulo")).focus({ preventScroll: true });
 }
 // El aviso de cierre del navegador llega tarde: «modo» se limpia al momento para que pintar() no reabra la ficha.
 function cerrarFicha() { modo = null; $("#ficha").close(); }
@@ -335,14 +345,15 @@ $("#forma").addEventListener("submit", e => {
   } else if (tipo === "corregir") {
     encolar("/api/corregir", { id: entrega.id, nombre, zona, ...cantidades });
     avisar(`Corregido, ${dicho}`);
-  } else {
-    const id = crypto.randomUUID(), escrito = $("#quien").value;
-    $("#quien").value = "";
-    encolar("/api/entrega", { id, persona_id: persona?.id || null, nombre, zona, ...cantidades, creado: new Date().toISOString() });
-    avisar(`Entregado a ${dicho}`, { deshacer: id });
-    if (escrito) $("#quien").focus(); // quien busca escribiendo sigue con el próximo nombre
-  }
+  } else entregar(persona || { nombre, zona }, cantidades);
 });
+function entregar({ id: persona_id = null, nombre, zona }, cantidades) {
+  const id = crypto.randomUUID();
+  ultima = { id, dicho: `${nombre}: ${juntar(detalle(cantidades))}` };
+  elegida = null; $("#quien").value = "";
+  encolar("/api/entrega", { id, persona_id, nombre, zona, ...cantidades, creado: new Date().toISOString() });
+  scrollTo(0, 0); $("#quien").focus({ preventScroll: true }); // listo para el próximo nombre
+}
 function quitar(boton) {
   if (!boton.dataset.seguro) { boton.dataset.seguro = Date.now(); boton.textContent = "Sí, quitarla"; return; }
   if (Date.now() - boton.dataset.seguro < 400) return;
@@ -396,19 +407,23 @@ document.addEventListener("click", e => {
   if (!d) return;
   const persona = id => vista().gente.find(p => p.id === id);
   if ("cerrar" in d) b.closest("dialog").close();
-  else if (d.persona && persona(d.persona)) abrir({ tipo: "entregar", persona: persona(d.persona) });
+  else if (d.persona) { elegida = d.persona; abiertaA = Date.now(); pintar(); scrollTo(0, 0); irAlBoton(); }
+  else if (d.confirmar) { const p = persona(d.confirmar); if (p && !p.listo && Date.now() - abiertaA > 400) entregar(p, p.falta); } // la espera evita confirmar con un doble toque
+  else if (d.otra && persona(d.otra)) abrir({ tipo: "entregar", persona: persona(d.otra) });
   else if (d.cambiar && persona(d.cambiar)) abrir({ tipo: "persona", persona: persona(d.cambiar) });
   else if (d.entrega) { const entrega = vista().entregas.find(x => x.id === d.entrega); if (entrega) abrir({ tipo: "corregir", entrega }); }
-  else if (d.deshacer) { encolar("/api/quitar", { id: d.deshacer }); avisar("Entrega deshecha"); }
+  else if (d.deshacer) { ultima = null; encolar("/api/quitar", { id: d.deshacer }); avisar("Entrega deshecha"); }
   else if (d.filtro) { filtro[d.filtro] = d.clave; pintar(); }
-  else if ("nueva" in d) abrir({ tipo: "nueva", nombre: limpio($("#quien").value), zona: zonas.find(z => igualar(z) === filtro.gente) });
+  else if ("nueva" in d) abrir({ tipo: "nueva", nombre: limpio($("#quien").value) });
   else if ("agregar" in d) abrir({ tipo: "persona" });
-  else if ("ajustar" in d) abrir({ ...modo, ajustar: true });
   else if ("quitar" in d) quitar(b);
   else if ("pegar" in d) { revisarLista(); $("#pegar").showModal(); $("#texto-lista").focus(); }
 });
-for (const id of ["#quien", "#buscar", "#buscar-lista"]) $(id).addEventListener("input", pintar);
-$("#quien").addEventListener("keydown", e => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); $("#gente-lista button")?.click(); } });
+for (const id of ["#buscar", "#buscar-lista"]) $(id).addEventListener("input", pintar);
+$("#quien").addEventListener("input", () => { elegida = null; pintar(); });
+// Al darle a «Buscar» en el teclado, este se cierra y queda a la vista el botón de confirmar.
+const irAlBoton = () => ($(".elegida .boton") || $(".elegida .claro") || $("#gente-lista button"))?.focus();
+$("#quien").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); irAlBoton(); } });
 $("#imprimir").addEventListener("click", () => print());
 $("#exportar").addEventListener("click", () => {
   // Un nombre que empiece con = + - @ no debe convertirse en fórmula al abrirlo en Excel.

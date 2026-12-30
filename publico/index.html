@@ -52,7 +52,7 @@
 <nav class="menu" aria-label="Secciones">
   <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro<span class="ancho"> de entrega</span></span></a>
   <a href="#historial"><svg class="ico" aria-hidden="true"><use href="#i-historial"/></svg><span>Historial</span></a>
-  <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Lista<span class="ancho"> de personas</span></span></a>
+  <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Personas</span></a>
   <a href="#reportes"><svg class="ico" aria-hidden="true"><use href="#i-reportes"/></svg><span>Reportes</span></a>
 </nav>
 
@@ -61,15 +61,12 @@
     <section class="tarjeta" id="busqueda">
       <h1><label for="quien">¿A quién le entregas?</label></h1>
       <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="quien" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" placeholder="Nombre o teléfono"></div>
+      <div class="nota" id="busqueda-nota" role="status"></div>
+      <ul class="gente" id="gente-lista"></ul>
     </section>
     <section class="tarjeta" id="repartido" aria-labelledby="repartido-titulo">
       <h2 id="repartido-titulo">Repartido por zona</h2>
       <div id="repartido-tabla"></div>
-    </section>
-    <section class="tarjeta" id="gente" aria-labelledby="gente-titulo">
-      <div class="cabeza"><h2 id="gente-titulo">Faltan por recibir</h2><p id="gente-cuantas" role="status"></p></div>
-      <div class="chips" id="chips-gente" role="group" aria-label="Filtrar por zona"></div>
-      <ul class="gente" id="gente-lista"></ul>
     </section>
   </div>
 
@@ -95,6 +92,7 @@
     <section class="tarjeta" id="personas">
       <h2><label for="buscar-lista">Personas en la lista</label></h2>
       <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o teléfono"></div>
+      <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por entrega"></div>
       <p class="nota" id="lista-nota" role="status"></p>
       <div class="lista" id="lista-personas"></div>
     </section>
@@ -120,7 +118,6 @@
       <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
     </div>
     <p class="nota" id="ficha-detalle"></p>
-    <div id="ficha-toca"></div>
     <div class="campos" id="datos">
       <div class="campo">
         <label for="nombre">Nombre de la persona</label>
