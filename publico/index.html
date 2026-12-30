@@ -163,18 +163,25 @@
     <section class="tarjeta">
       <div class="impreso"><svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg></div>
       <div><h1>Informe de despacho</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
-      <h2 id="despachado-titulo">Despachado por zona</h2>
-      <div id="reporte-despacho"></div>
-      <h2 id="reporte-plan-titulo">Planificado, sin despachar</h2>
-      <div id="reporte-plan"></div>
+      <div class="campos" id="despachado-bloque">
+        <div><h2>Despachado por zona</h2><p class="nota">Lo que ya salió del almacén para cada zona.</p></div>
+        <div id="reporte-despacho"></div>
+      </div>
+      <div class="campos" id="plan-bloque">
+        <div><h2>Planificado por zona</h2><p class="nota">Todavía no ha salido, así que no se resta de lo que queda.</p></div>
+        <div id="reporte-plan"></div>
+      </div>
       <div class="impreso" id="informe"></div>
-      <div><h2 id="recibido-titulo">Extra: recibido por la gente</h2><p class="nota" id="recibido-nota">Lo que se ha confirmado en el Registro. No cambia lo despachado.</p></div>
-      <div id="reporte"></div>
-      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado y lo planificado por zona y por persona, lo que queda y, como extra, quién recibió.</p>
+      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado y lo planificado, por zona y por persona, y aparte lo recibido.</p>
       <div class="acciones">
         <button class="claro" type="button" id="exportar"><svg class="ico" aria-hidden="true"><use href="#i-bajar"/></svg>Bajar Excel</button>
         <button class="claro" type="button" id="imprimir"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir o PDF</button>
       </div>
+    </section>
+    <section class="tarjeta" id="recibido-bloque">
+      <div><h2>Recibido</h2><p class="nota">Es aparte de lo despachado. Aquí solo sale lo que se confirma en el Registro, persona por persona.</p></div>
+      <div id="reporte"></div>
+      <div class="impreso" id="informe-recibido"></div>
     </section>
   </div>
 
