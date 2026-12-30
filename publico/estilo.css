@@ -152,6 +152,7 @@ dialog h2{font-size:22px;overflow-wrap:anywhere;min-width:0}
 #ficha-detalle{margin-top:-10px;font-size:16px}
 .recibio{padding:6px 14px 12px;border-radius:12px;background:var(--suave)}
 #dar-despachado{font-size:18px;font-weight:700}
+.persona small.corta{color:var(--rojo-fuerte);font-weight:600}
 .persona small .ya{color:var(--verde);font-weight:600}
 .sello{justify-self:start;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;background:var(--suave);font-size:15px;font-weight:700}
 .sello .ico{width:20px;height:20px}

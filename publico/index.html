@@ -73,7 +73,7 @@
 <nav class="menu" aria-label="Secciones">
   <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro<span class="ancho"> de entrega</span></span></a>
   <a href="#historial"><svg class="ico" aria-hidden="true"><use href="#i-historial"/></svg><span>Historial</span></a>
-  <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Personas</span></a>
+  <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Zonas<span class="ancho"> y personas</span></span></a>
   <a href="#inventario"><svg class="ico" aria-hidden="true"><use href="#i-inventario"/></svg><span>Inventario</span></a>
   <a href="#reportes"><svg class="ico" aria-hidden="true"><use href="#i-reportes"/></svg><span>Reportes</span></a>
   <a class="solo-ancho" href="#usuarios"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg><span>Usuarios</span></a>
@@ -113,7 +113,7 @@
   <div class="vista" id="v-historial" hidden>
     <section class="tarjeta">
       <h1><label for="buscar">Historial de entregas</label></h1>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o quién lo registró"></div>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o quién entregó"></div>
       <div class="chips" id="chips-historial" role="group" aria-label="Filtrar por zona"></div>
       <p class="nota" id="historial-nota" role="status"></p>
       <div class="lista" id="historial-lista"></div>
@@ -122,20 +122,25 @@
 
   <div class="vista" id="v-lista" hidden>
     <section class="tarjeta">
-      <h1>Despachado a cada zona</h1>
-      <div id="lista-zonas"></div>
+      <h1>Zonas</h1>
+      <p class="nota">Cada zona con su líder y lo que se le destinó. Toca una para cambiarla.</p>
+      <ul class="gente" id="lista-zonas"></ul>
+      <button class="boton" type="button" data-crear-zona>Crear zona</button>
+    </section>
+    <section class="tarjeta" id="personas">
+      <h2><label for="buscar-lista">Personas en la lista</label></h2>
       <div class="acciones">
         <button class="claro" type="button" data-pegar><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg>Pegar una lista</button>
         <button class="claro" type="button" data-agregar><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Agregar persona</button>
       </div>
-    </section>
-    <section class="tarjeta" id="personas">
-      <h2><label for="buscar-lista">Personas en la lista</label></h2>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona, teléfono o repartidor"></div>
-      <div class="chips" id="chips-reparte" role="group" aria-label="Filtrar por repartidor"></div>
-      <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por entrega"></div>
-      <p class="nota" id="lista-nota" role="status"></p>
-      <div class="lista" id="lista-personas"></div>
+      <p class="nota" id="sin-personas">Todavía no hay personas. Pega la lista con los nombres y las cantidades.</p>
+      <div class="campos" id="con-personas">
+        <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona, teléfono o líder"></div>
+        <div class="chips" id="chips-lista" role="group" aria-label="Filtrar por zona"></div>
+        <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por entrega"></div>
+        <p class="nota" id="lista-nota" role="status"></p>
+        <div class="lista" id="lista-personas"></div>
+      </div>
     </section>
   </div>
 
@@ -158,12 +163,10 @@
       <div><h1>Informe de despacho</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
       <h2 id="despachado-titulo">Despachado por zona</h2>
       <div id="reporte-despacho"></div>
-      <h2 id="reparte-titulo">Despachado por repartidor</h2>
-      <div id="reporte-reparte"></div>
       <div class="impreso" id="informe"></div>
       <div><h2 id="recibido-titulo">Extra: recibido por la gente</h2><p class="nota" id="recibido-nota">Lo que se ha confirmado en el Registro. No cambia lo despachado.</p></div>
       <div id="reporte"></div>
-      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado por zona, por repartidor y a cada persona, lo que queda y, como extra, quién recibió.</p>
+      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado por zona y a cada persona, lo que queda y, como extra, quién recibió.</p>
       <div class="acciones">
         <button class="claro" type="button" id="exportar"><svg class="ico" aria-hidden="true"><use href="#i-bajar"/></svg>Bajar Excel</button>
         <button class="claro" type="button" id="imprimir"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir o PDF</button>
@@ -203,7 +206,8 @@
       </div>
     </div>
     <div class="campos" id="extras">
-      <div class="campo"><label for="reparte">Repartidor</label><input class="entrada" id="reparte" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Quién se lo lleva"></div>
+      <p class="nota" id="nota-reparte" hidden></p>
+      <div class="campo" id="campo-reparte"><label for="reparte">Repartidor</label><input class="entrada" id="reparte" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Quién se lo lleva"></div>
       <div class="campo"><label for="telefono">Teléfono (si lo tienes)</label><input class="entrada" id="telefono" type="tel" maxlength="60" autocomplete="off"></div>
       <div class="campo"><label for="nota">Nota para reconocerla</label><input class="entrada" id="nota" maxlength="160" autocomplete="off" placeholder="Ej. sobrina de Ana"></div>
     </div>
@@ -226,7 +230,7 @@
       <p class="nota">También puedes copiarla desde Excel, con su fila de títulos.</p>
     </div>
     <div class="campo">
-      <label for="reparte-lista">¿Quién reparte esta lista?</label>
+      <label for="reparte-lista">Líder: quién reparte esta lista</label>
       <input class="entrada" id="reparte-lista" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro">
     </div>
     <div class="campo" id="campo-zona-lista">
@@ -280,6 +284,22 @@
       <button class="boton" id="guardar-usuario"></button>
       <div class="edicion" id="usuario-edicion"></div>
     </div>
+  </form>
+</dialog>
+
+<dialog id="ficha-zona" aria-labelledby="fz-titulo">
+  <form id="forma-zona" autocomplete="off" novalidate>
+    <div class="cabeza">
+      <h2 id="fz-titulo" tabindex="-1"></h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div class="campo"><label for="fz-nombre">Nombre de la zona</label><input class="entrada" id="fz-nombre" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Zona Norte" aria-describedby="e-fz"></div>
+    <div class="campo"><label for="fz-lider">Líder: quién reparte ahí</label><input class="entrada" id="fz-lider" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro"></div>
+    <div><p class="rotulo">¿Cuánto se le destinó?</p><p class="nota" id="fz-nota"></p></div>
+    <div class="productos" id="zona-productos"></div>
+    <p class="error" id="e-fz" role="alert" hidden></p>
+    <button class="boton">Guardar zona</button>
+    <div class="edicion" id="fz-edicion"></div>
   </form>
 </dialog>
 

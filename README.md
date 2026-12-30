@@ -19,11 +19,10 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 
 - **Registro**: solo para recolectar, en tres pasos: se elige la zona, se toca o se escribe el nombre (solo sale gente de esa zona) y se confirma qué se entrega y cuánto, ya puesto con lo que le toca. Dice si la persona no ha recibido, si recibió parcial o completo. No muestra el inventario.
 - **Historial**: las entregas hechas, para buscar, corregir o quitar.
-- **Personas**: la lista con lo que le toca a cada una y su zona. Se pega una sola vez.
-  Cada persona tiene su repartidor: quien entra con ese nombre solo ve esa lista, y el administrador puede cambiarle la lista en Usuarios.
-- **Inventario**: se pone lo que llegó. Las listas cuentan como despachadas desde que se pegan, así que lo que queda es lo que llegó menos lo despachado. Un cuadro por zona muestra lo despachado a cada una, lo que llegó y lo que queda, y aparte dice cuánto recibió ya la gente.
+- **Zonas y personas**: cada zona se crea con su líder (quien reparte ahí) y lo que se le destinó. Debajo está la lista de personas con lo que le toca a cada una; se pega una sola vez. El líder que entra con su nombre solo ve su lista, y las entregas salen a su nombre.
+- **Inventario**: se pone lo que llegó. Lo que queda es lo que llegó menos lo despachado a cada zona: lo que se le destinó o, si no se ha puesto, lo que pide su lista. Un cuadro por zona muestra lo despachado a cada una, lo que llegó y lo que queda, y aparte dice cuánto recibió ya la gente.
 - **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de administrador y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Administrador». Cada entrega guarda quién la hizo.
-- **Reportes**: el informe de despacho en Excel y en PDF: lo despachado por zona, por repartidor y a cada persona, lo que llegó y lo que queda. Lo recibido va al final, como dato extra.
+- **Reportes**: el informe de despacho en Excel y en PDF: lo despachado por zona y a cada persona, lo que llegó y lo que queda. Lo recibido va al final, como dato extra.
 
 ## Lo que falta
 
@@ -35,4 +34,4 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 - Las claves de los usuarios se guardan cifradas: si a alguien se le olvida, se le pone otra. Si el único administrador olvida la suya, se borra su fila de `usuarios` en Neon y el próximo que se registre queda de administrador.
 - Cada entrega lleva un `id` que pone el teléfono, para que un reintento por mala señal no la duplique.
 - Nada se borra de la base: se marca `quitada`, y `cambio` le dice a cada teléfono qué hay nuevo.
-- La tabla `inventario` guarda lo que llega; al contar de nuevo guarda la diferencia. Lo que queda es esa suma menos lo que piden las listas y menos lo que se haya dado fuera de ellas.
+- La tabla `inventario` guarda lo que llega; al contar de nuevo guarda la diferencia. Lo que queda es esa suma menos lo despachado a las zonas.

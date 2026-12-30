@@ -62,6 +62,15 @@ await pool.query(`
     creado timestamptz NOT NULL DEFAULT now(),
     quitado timestamptz
   );
+  -- Cada zona, con quien la lidera y lo que se le destinó. Sin cantidades, cuenta lo que pide su lista.
+  CREATE TABLE IF NOT EXISTS zonas (
+    id uuid PRIMARY KEY,
+    nombre text NOT NULL CHECK (char_length(nombre) BETWEEN 1 AND 80),
+    lider text NOT NULL DEFAULT '' CHECK (char_length(lider) <= 80),
+    ${PRODUCTOS.map(p => `${p} integer NOT NULL DEFAULT 0 CHECK (${p} BETWEEN 0 AND 100000)`).join(", ")},
+    quitada timestamptz,
+    cambio bigint NOT NULL
+  );
   ALTER TABLE personas ADD COLUMN IF NOT EXISTS reparte text NOT NULL DEFAULT ''; -- a quién le toca llevarle lo suyo
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lista text NOT NULL DEFAULT ''; -- el «reparte» que ve quien entrega; vacío: todas
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS aceptado boolean NOT NULL DEFAULT true; -- quien se registra espera a que un encargado lo acepte
@@ -79,7 +88,7 @@ const SELLO = (await pool.query("SELECT valor FROM ajustes WHERE nombre='sello'"
 
 // Cada teléfono pide solo lo que cambió después del último número que vio.
 const SQL_ESTADO = `SELECT
-  greatest((SELECT coalesce(max(cambio), 0) FROM personas), (SELECT coalesce(max(cambio), 0) FROM entregas), (SELECT coalesce(max(cambio), 0) FROM inventario))::int AS hasta,
+  greatest((SELECT coalesce(max(cambio), 0) FROM personas), (SELECT coalesce(max(cambio), 0) FROM entregas), (SELECT coalesce(max(cambio), 0) FROM inventario), (SELECT coalesce(max(cambio), 0) FROM zonas))::int AS hasta,
   (SELECT coalesce(json_agg(x), '[]') FROM (
     SELECT id, nombre, nota, telefono, zona, reparte, ${COLUMNAS}, orden, false AS quitada FROM personas WHERE cambio > $1::bigint AND quitada IS NULL AND ($2='' OR lower(reparte)=lower($2))
     ) x) AS personas,
@@ -89,6 +98,8 @@ const SQL_ESTADO = `SELECT
     SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, usuario_id, usuario, quitada IS NOT NULL AS quitada
     FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas,
   (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, ${COLUMNAS} FROM inventario WHERE cambio > $1::bigint) x) AS inventario,
+  (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, nombre, lider, ${COLUMNAS}, NOT (quitada IS NULL AND ($2='' OR lower(lider)=lower($2))) AS quitada
+    FROM zonas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR (quitada IS NULL AND ($2='' OR lower(lider)=lower($2))))) x) AS zonas,
   (SELECT count(*) FROM usuarios WHERE quitado IS NULL AND NOT aceptado)::int AS esperan`;
 async function estado(desde, yo) {
   const { fuera, ...datos } = (await pool.query(SQL_ESTADO, [desde, yo.perfil === "encargado" ? "" : yo.lista])).rows[0];
@@ -168,10 +179,13 @@ const acciones = {
   },
   "/api/quitar": quitar("entregas"),
   // Agrega o actualiza personas; nunca borra a las que no vengan en el envío.
-  "/api/personas": (c, d) => {
+  "/api/personas": async (c, d) => {
     exigir(Array.isArray(d.personas) && d.personas.length > 0, "La lista está vacía");
     exigir(d.personas.length <= TOPE_PERSONAS, `La lista pasa de ${TOPE_PERSONAS} personas`);
     const filas = d.personas.map(valoresPersona);
+    // Quien está en una zona con líder le toca a ese líder.
+    const lideres = new Map((await c.query("SELECT nombre, lider FROM zonas WHERE quitada IS NULL AND lider<>''")).rows.map(z => [comoEntra(z.nombre), z.lider]));
+    for (const p of filas) p.reparte = lideres.get(comoEntra(p.zona)) || p.reparte;
     exigir(new Set(filas.map(p => p.id)).size === filas.length, "Hay personas repetidas en el envío");
     return c.query(`INSERT INTO personas (id, ${CAMPOS.join(", ")}, cambio)
       SELECT id, ${CAMPOS.join(", ")}, nextval('cambios') FROM json_to_recordset($1::json)
@@ -180,6 +194,24 @@ const acciones = {
       WHERE personas.quitada IS NULL AND (${CAMPOS.map(k => "personas." + k).join(", ")}) IS DISTINCT FROM (${CAMPOS.map(k => "excluded." + k).join(", ")})`, [JSON.stringify(filas)]);
   },
   "/api/quitar-persona": quitar("personas"),
+  "/api/quitar-zona": quitar("zonas"),
+  // Crea o cambia una zona; su gente y sus entregas siguen el nombre nuevo, y su gente, al líder.
+  "/api/zona": async (c, d) => {
+    const nombre = limpiar(d.nombre), lider = limpiar(d.lider), cantidades = PRODUCTOS.map(p => d[p] ?? 0);
+    exigir(esUuid(d.id), "Registro no válido");
+    exigir(comoEntra(nombre) && nombre.length <= 80, "Escribe el nombre de la zona");
+    exigir(lider.length <= 80, "El nombre del líder es demasiado largo");
+    exigir(cantidades.every(n => Number.isInteger(n) && n >= 0 && n <= 100000), "Hay una cantidad no válida");
+    const otras = (await c.query("SELECT id, nombre FROM zonas WHERE quitada IS NULL")).rows, antes = otras.find(z => z.id === d.id.toLowerCase());
+    exigir(!otras.some(z => z !== antes && comoEntra(z.nombre) === comoEntra(nombre)), `Ya hay una zona llamada ${nombre}`);
+    await c.query(`INSERT INTO zonas (id, nombre, lider, ${COLUMNAS}, cambio) VALUES ($1,$2,$3,$4,$5,$6,nextval('cambios'))
+      ON CONFLICT (id) DO UPDATE SET nombre=$2, lider=$3, sacos=$4, fundas=$5, bonos=$6, cambio=excluded.cambio WHERE zonas.quitada IS NULL`, [d.id, nombre, lider, ...cantidades]);
+    // «antes» es el nombre que tenía en la lista si la zona aún no se había guardado.
+    const enLista = comoEntra(d.antes), libre = !otras.some(z => z !== antes && comoEntra(z.nombre) === enLista);
+    const nombres = [comoEntra(nombre), comoEntra(antes?.nombre), libre && enLista].filter(Boolean), suyas = async tabla => (await c.query(`SELECT DISTINCT zona FROM ${tabla}`)).rows.map(x => x.zona).filter(z => nombres.includes(comoEntra(z)));
+    await c.query("UPDATE personas SET zona=$1, reparte=CASE WHEN $2='' THEN reparte ELSE $2 END, cambio=nextval('cambios') WHERE zona = ANY($3) AND (zona<>$1 OR ($2<>'' AND reparte<>$2))", [nombre, lider, await suyas("personas")]);
+    await c.query("UPDATE entregas SET zona=$1, cambio=nextval('cambios') WHERE zona = ANY($2) AND zona<>$1", [nombre, await suyas("entregas")]);
+  },
   "/api/inventario": (c, d) => {
     const cantidades = PRODUCTOS.map(p => d[p] ?? 0);
     exigir(esUuid(d.id), "Registro no válido");
@@ -201,7 +233,7 @@ const acciones = {
     exigir(esUuid(d.id), "Registro no válido");
     const u = (await c.query("SELECT entrada FROM usuarios WHERE id=$1 AND NOT aceptado AND quitado IS NULL", [d.id])).rows[0];
     if (!u) return;
-    const listas = (await c.query("SELECT DISTINCT ON (lower(reparte)) reparte FROM personas WHERE quitada IS NULL AND reparte<>''")).rows.map(x => x.reparte);
+    const listas = (await c.query("SELECT DISTINCT ON (lower(reparte)) reparte FROM (SELECT reparte FROM personas WHERE quitada IS NULL UNION SELECT lider FROM zonas WHERE quitada IS NULL) x WHERE reparte<>''")).rows.map(x => x.reparte);
     const suyas = listas.filter(x => comoEntra(x).split(/[^\p{L}\d]+/u).map(parecido).includes(parecido(u.entrada.split(" ")[0])));
     await c.query("UPDATE usuarios SET aceptado=true, lista=$2 WHERE id=$1", [d.id, suyas.length === 1 ? suyas[0] : ""]);
   },
