@@ -9,7 +9,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d32f2f'/%3E%3Cpath d='M9 17l5 5 10-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/estilo.css">
-<script src="/app.js" defer></script>
+<link rel="modulepreload" href="/lista.js">
+<script type="module" src="/app.js"></script>
 </head>
 <body data-pantalla="cargando">
 <svg class="simbolos" aria-hidden="true">
@@ -21,6 +22,11 @@
   <symbol id="i-menos" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></symbol>
   <symbol id="i-imprimir" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1.500 1.500 0 0 1-1.500-1.500v-5A1.500 1.500 0 0 1 5 9h14a1.500 1.500 0 0 1 1.500 1.500v5A1.500 1.500 0 0 1 19 17h-2M7 14h10v6H7Z"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500c.5-3.200 3.100-5 6.500-5s6 1.800 6.500 5M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.900c2 .7 3.200 2.300 3.500 4.600"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20 20"/></symbol>
+  <symbol id="i-listo" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-ir" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 </svg>
 
 <header class="barra">
@@ -46,62 +52,57 @@
 <nav class="menu" aria-label="Secciones">
   <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro<span class="ancho"> de entrega</span></span></a>
   <a href="#historial"><svg class="ico" aria-hidden="true"><use href="#i-historial"/></svg><span>Historial</span></a>
+  <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Lista<span class="ancho"> de personas</span></span></a>
   <a href="#reportes"><svg class="ico" aria-hidden="true"><use href="#i-reportes"/></svg><span>Reportes</span></a>
 </nav>
 
 <main>
   <div class="vista" id="v-registro">
-    <form class="tarjeta" id="forma" novalidate>
-      <h1 id="forma-titulo" tabindex="-1">Registrar entrega</h1>
-      <div class="quien">
-        <div class="campo">
-          <label for="nombre">Nombre de la persona</label>
-          <input class="entrada" id="nombre" maxlength="120" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ej. Juan Pérez" aria-describedby="e-nombre">
-          <p class="error" id="e-nombre" hidden>Escribe el nombre.</p>
-        </div>
-        <div class="campo">
-          <label for="zona" id="zona-etiqueta">Zona</label>
-          <select class="entrada" id="zona" aria-describedby="e-zona"></select>
-          <input class="entrada" id="zona-nueva" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Escribe la zona" aria-label="Zona nueva" aria-describedby="e-zona" hidden>
-          <p class="error" id="e-zona" hidden>Pon de qué zona es.</p>
-        </div>
-      </div>
-      <div class="productos" id="productos"></div>
-      <p class="error" id="e-cantidad" hidden>Pon al menos una cantidad.</p>
-      <button class="boton" id="registrar">Registrar entrega</button>
-      <div class="edicion" id="edicion" hidden>
-        <button class="claro" type="button" id="cancelar">Cancelar</button>
-        <button class="claro rojo" type="button" id="quitar">Quitar entrega</button>
-      </div>
-    </form>
-
-    <section class="tarjeta resumen" aria-labelledby="resumen-titulo">
-      <div class="cabeza"><h2 id="resumen-titulo">Resumen de entregas</h2><p id="cuantas"></p></div>
-      <div class="fichas" id="fichas"></div>
-      <button class="claro" type="button" id="abrir-inventario">Poner cuánto hay</button>
+    <section class="tarjeta" id="busqueda">
+      <h1><label for="quien">¿A quién le entregas?</label></h1>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="quien" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" placeholder="Nombre o teléfono"></div>
     </section>
-
-    <section class="tarjeta recientes" aria-labelledby="recientes-titulo">
-      <div class="cabeza"><h2 id="recientes-titulo">Entregas recientes</h2><a href="#historial">Ver todas</a></div>
-      <div class="lista" id="recientes"></div>
+    <section class="tarjeta" id="repartido" aria-labelledby="repartido-titulo">
+      <h2 id="repartido-titulo">Repartido por zona</h2>
+      <div id="repartido-tabla"></div>
+    </section>
+    <section class="tarjeta" id="gente" aria-labelledby="gente-titulo">
+      <div class="cabeza"><h2 id="gente-titulo">Faltan por recibir</h2><p id="gente-cuantas" role="status"></p></div>
+      <div class="chips" id="chips-gente" role="group" aria-label="Filtrar por zona"></div>
+      <ul class="gente" id="gente-lista"></ul>
     </section>
   </div>
 
   <div class="vista" id="v-historial" hidden>
     <section class="tarjeta">
-      <h1>Historial</h1>
-      <div class="campo">
-        <label for="buscar">Buscar por nombre o zona</label>
-        <input class="entrada" id="buscar" type="search" autocomplete="off" placeholder="Ej. Juan Pérez">
-      </div>
+      <h1><label for="buscar">Historial de entregas</label></h1>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre o zona"></div>
+      <div class="chips" id="chips-historial" role="group" aria-label="Filtrar por zona"></div>
       <p class="nota" id="historial-nota" role="status"></p>
-      <div class="lista" id="historial"></div>
+      <div class="lista" id="historial-lista"></div>
+    </section>
+  </div>
+
+  <div class="vista" id="v-lista" hidden>
+    <section class="tarjeta">
+      <h1>Lo que le toca a cada zona</h1>
+      <div id="lista-zonas"></div>
+      <div class="acciones">
+        <button class="claro" type="button" data-pegar><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg>Pegar una lista</button>
+        <button class="claro" type="button" data-agregar><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Agregar persona</button>
+      </div>
+    </section>
+    <section class="tarjeta" id="personas">
+      <h2><label for="buscar-lista">Personas en la lista</label></h2>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o teléfono"></div>
+      <p class="nota" id="lista-nota" role="status"></p>
+      <div class="lista" id="lista-personas"></div>
     </section>
   </div>
 
   <div class="vista" id="v-reportes" hidden>
     <section class="tarjeta">
-      <h1>Reparto por zona</h1>
+      <h1>Repartido por zona</h1>
       <p class="nota" id="reporte-nota"></p>
       <div id="reporte"></div>
       <div class="acciones">
@@ -112,12 +113,56 @@
   </div>
 </main>
 
-<dialog id="inventario" aria-labelledby="inventario-titulo">
-  <form method="dialog">
-    <h2 id="inventario-titulo">¿Cuánto hay para repartir?</h2>
-    <p class="nota">Pon el total con el que empezaron, antes de entregar. Si llega más, súmalo a ese número.</p>
-    <div class="productos" id="inventario-campos"></div>
-    <div class="edicion"><button class="claro" type="button" id="cerrar-inventario">Cancelar</button><button class="boton" id="guardar-inventario">Guardar</button></div>
+<dialog id="ficha" aria-labelledby="ficha-titulo">
+  <form id="forma" novalidate>
+    <div class="cabeza">
+      <h2 id="ficha-titulo" tabindex="-1"></h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <p class="nota" id="ficha-detalle"></p>
+    <div id="ficha-toca"></div>
+    <div class="campos" id="datos">
+      <div class="campo">
+        <label for="nombre">Nombre de la persona</label>
+        <input class="entrada" id="nombre" maxlength="120" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="e-nombre">
+        <p class="error" id="e-nombre" hidden>Escribe el nombre.</p>
+      </div>
+      <div class="campo">
+        <label for="zona" id="zona-etiqueta">Zona</label>
+        <select class="entrada" id="zona" aria-describedby="e-zona"></select>
+        <input class="entrada" id="zona-nueva" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Escribe la zona" aria-label="Zona nueva" aria-describedby="e-zona" hidden>
+        <p class="error" id="e-zona" hidden>Pon de qué zona es.</p>
+      </div>
+    </div>
+    <div class="campos" id="extras">
+      <div class="campo"><label for="telefono">Teléfono (si lo tienes)</label><input class="entrada" id="telefono" type="tel" maxlength="60" autocomplete="off"></div>
+      <div class="campo"><label for="nota">Nota para reconocerla</label><input class="entrada" id="nota" maxlength="160" autocomplete="off" placeholder="Ej. sobrina de Ana"></div>
+    </div>
+    <div class="productos" id="productos"></div>
+    <p class="error" id="e-cantidad" hidden>Pon al menos una cantidad.</p>
+    <button class="boton" id="registrar"></button>
+    <div class="edicion" id="edicion"></div>
+  </form>
+</dialog>
+
+<dialog id="pegar" aria-labelledby="pegar-titulo">
+  <form id="forma-lista" novalidate>
+    <div class="cabeza">
+      <h2 id="pegar-titulo">Pegar una lista</h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div class="campo">
+      <label for="texto-lista">Nombres y cantidades, una persona por línea</label>
+      <textarea class="entrada" id="texto-lista" rows="7" autocomplete="off" spellcheck="false" placeholder="Zona Este&#10;Juan Pérez — 5 fundas — 1 bono&#10;Ana Díaz — 2 sacos"></textarea>
+      <p class="nota">También puedes copiarla desde Excel, con su fila de títulos.</p>
+    </div>
+    <div class="campo" id="campo-zona-lista">
+      <label for="zona-lista">Zona de estas personas</label>
+      <input class="entrada" id="zona-lista" maxlength="80" autocomplete="off" autocapitalize="words" aria-describedby="e-zona-lista">
+      <p class="error" id="e-zona-lista" hidden>Pon de qué zona son.</p>
+    </div>
+    <div id="revision" role="status"></div>
+    <button class="boton" id="guardar-lista" disabled>Guardar</button>
   </form>
 </dialog>
 
