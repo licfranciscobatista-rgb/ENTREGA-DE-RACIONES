@@ -46,7 +46,7 @@ function agruparPorZona(entregas) {
     if (!grupos.has(k)) grupos.set(k, { zona: e.zona, entregas: [] });
     grupos.get(k).entregas.push(e);
   }
-  return [...grupos.values()];
+  return [...grupos.values()].sort((a, b) => b.entregas.length - a.entregas.length || a.zona.localeCompare(b.zona, "es", { numeric: true }));
 }
 
 async function pedir(ruta, cuerpo) {
@@ -90,7 +90,7 @@ function mostrar(pantalla) {
 }
 function irASeccion() {
   const pedida = location.hash.slice(1);
-  seccion = $("#v-" + (pedida || "registro")) ? pedida || "registro" : "registro";
+  seccion = document.getElementById("v-" + pedida) ? pedida : "registro";
   document.querySelectorAll(".vista").forEach(v => { v.hidden = v.id !== "v-" + seccion; });
   document.querySelectorAll(".menu a").forEach(a => a.getAttribute("href") === "#" + seccion ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   scrollTo(0, 0);
@@ -151,7 +151,7 @@ function pintarHistorial(entregas) {
 }
 function pintarReporte({ entregas, inventario }) {
   const total = sumar(entregas), hayInventario = TIPOS.some(p => inventario[p] != null);
-  const grupos = agruparPorZona(entregas).sort((a, b) => b.entregas.length - a.entregas.length || a.zona.localeCompare(b.zona, "es", { numeric: true }));
+  const grupos = agruparPorZona(entregas);
   $("#exportar").disabled = $("#imprimir").disabled = !entregas.length;
   $("#reporte-nota").innerHTML = `<span class="impreso">Fausto Ruiz · ${esc(new Date().toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" }))} · </span>${cuenta(entregas.length, "entrega", "entregas")} en ${cuenta(grupos.length, "zona", "zonas")}`;
   if (!entregas.length) { $("#reporte").innerHTML = `<p class="vacio">Cuando registres entregas, aquí verás cuánto se llevó cada zona.</p>`; return; }
@@ -161,7 +161,7 @@ function pintarReporte({ entregas, inventario }) {
       const t = sumar(g.entregas);
       return `<tr><th scope="row">${esc(g.zona)}<small>${cuenta(g.entregas.length, "entrega", "entregas")}</small><i style="width:${(100 * g.entregas.length / grupos[0].entregas.length).toFixed(1)}%"></i></th>${celdas(p => [num(t[p])])}</tr>`;
     }).join("")}</tbody>
-    <tfoot><tr><th scope="row">Total entregado</th>${celdas(p => [num(total[p])])}</tr>${hayInventario ? `
+    <tfoot><tr><th scope="row">Entregado</th>${celdas(p => [num(total[p])])}</tr>${hayInventario ? `
       <tr><th scope="row">Había</th>${celdas(p => [inventario[p] == null ? "–" : num(inventario[p])])}</tr>
       <tr><th scope="row">Quedan</th>${celdas(p => inventario[p] == null ? ["–"] : [num(inventario[p] - total[p]).replace("-", "−"), inventario[p] < total[p]])}</tr>` : ""}</tfoot></table>`;
 }
@@ -234,8 +234,10 @@ function modoForma(entrega) {
   $("#edicion").hidden = !entrega;
   $("#quitar").textContent = "Quitar entrega"; delete $("#quitar").dataset.seguro;
 }
+let registradoA = 0;
 $("#forma").addEventListener("submit", e => {
   e.preventDefault();
+  if (Date.now() - registradoA < 600) return; // doble toque
   const nombre = limpio($("#nombre").value), zona = leerZona();
   const cantidades = Object.fromEntries(TIPOS.map(p => [p, Number($("#p-" + p).value)]));
   const sinCantidad = TIPOS.every(p => !cantidades[p]);
@@ -247,7 +249,7 @@ $("#forma").addEventListener("submit", e => {
   const corrige = editando, cuerpo = { id: corrige || crypto.randomUUID(), nombre, zona, ...cantidades };
   encolar(corrige ? "/api/corregir" : "/api/entrega", corrige ? cuerpo : { ...cuerpo, creado: new Date().toISOString() });
   avisar(`${corrige ? "Corregido" : "Registrado"}: ${nombre}, ${detalle}`);
-  modoForma(null);
+  modoForma(null); registradoA = Date.now();
   if (!corrige) $("#nombre").focus();
 });
 $("#cancelar").addEventListener("click", () => modoForma(null));
@@ -282,10 +284,22 @@ $("#buscar").addEventListener("input", () => pintar());
 $("#imprimir").addEventListener("click", () => print());
 $("#exportar").addEventListener("click", () => {
   // Un nombre que empiece con = + - @ no debe convertirse en fórmula al abrirlo en Excel.
-  const celda = v => { v = String(v).replace(/^[=+\-@]/, "'$&"); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const filas = [["Zona", "Nombre", ...TIPOS.map(p => PRODUCTOS[p].nombre), "Fecha", "Hora"], ...agruparPorZona(vista().entregas)
-    .sort((a, b) => a.zona.localeCompare(b.zona, "es", { numeric: true }))
-    .flatMap(g => [...g.entregas].reverse().map(e => { const f = new Date(e.creado); return [g.zona, e.nombre, ...TIPOS.map(p => e[p]), f.toLocaleDateString("en-CA"), f.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })]; }))];
+  const celda = v => { if (typeof v === "string") v = v.replace(/^[=+\-@]/, "'$&"); v = String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const { entregas, inventario } = vista(), grupos = agruparPorZona(entregas), total = sumar(entregas);
+  const nombres = TIPOS.map(p => PRODUCTOS[p].nombre), valores = t => TIPOS.map(p => t[p]);
+  const filas = [
+    ["Zona", "Entregas", ...nombres],
+    ...grupos.map(g => [g.zona, g.entregas.length, ...valores(sumar(g.entregas))]),
+    ["Entregado", entregas.length, ...valores(total)],
+    ["Había", "", ...TIPOS.map(p => inventario[p] ?? "")],
+    ["Quedan", "", ...TIPOS.map(p => inventario[p] == null ? "" : inventario[p] - total[p])],
+    [],
+    ["Zona", "Nombre", ...nombres, "Fecha", "Hora"],
+    ...grupos.flatMap(g => [...g.entregas].reverse().map(e => {
+      const f = new Date(e.creado);
+      return [g.zona, e.nombre, ...valores(e), f.toLocaleDateString("en-CA"), f.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })];
+    })),
+  ];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + filas.map(f => f.map(celda).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
   a.download = `entregas-por-zona-${new Date().toLocaleDateString("en-CA")}.csv`;
