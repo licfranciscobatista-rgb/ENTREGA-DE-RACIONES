@@ -28,12 +28,16 @@
   <symbol id="i-buscar" viewBox="0 0 24 24"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.500 15.500 20 20"/></symbol>
   <symbol id="i-listo" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-cuenta" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.500 20c.8-3.600 3.700-5.500 7.500-5.500s6.700 1.900 7.500 5.500"/></symbol>
   <symbol id="i-ir" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 </svg>
 
 <header class="barra">
   <svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg>
-  <span class="estado" id="estado" role="status">Conectando…</span>
+  <div class="lado">
+    <span class="estado" id="estado" role="status">Conectando…</span>
+    <button class="yo" id="yo" type="button" data-cuenta hidden></button>
+  </div>
 </header>
 
 <p id="cargando">Cargando…</p>
@@ -43,7 +47,11 @@
   <div class="tarjeta">
     <h1>Registro de entrega</h1>
     <div class="campo">
-      <label for="clave">Clave de acceso</label>
+      <label for="usuario">Usuario</label>
+      <input class="entrada" id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div class="campo">
+      <label for="clave">Clave</label>
       <input class="entrada" id="clave" type="password" autocomplete="current-password" required>
       <p class="error" id="e-clave" role="alert" hidden></p>
     </div>
@@ -57,6 +65,7 @@
   <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Personas</span></a>
   <a href="#inventario"><svg class="ico" aria-hidden="true"><use href="#i-inventario"/></svg><span>Inventario</span></a>
   <a href="#reportes"><svg class="ico" aria-hidden="true"><use href="#i-reportes"/></svg><span>Reportes</span></a>
+  <a class="solo-ancho" href="#usuarios"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg><span>Usuarios</span></a>
 </nav>
 
 <main>
@@ -72,7 +81,7 @@
   <div class="vista" id="v-historial" hidden>
     <section class="tarjeta">
       <h1><label for="buscar">Historial de entregas</label></h1>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre o zona"></div>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o quién entregó"></div>
       <div class="chips" id="chips-historial" role="group" aria-label="Filtrar por zona"></div>
       <p class="nota" id="historial-nota" role="status"></p>
       <div class="lista" id="historial-lista"></div>
@@ -120,6 +129,16 @@
         <button class="claro" type="button" id="exportar"><svg class="ico" aria-hidden="true"><use href="#i-bajar"/></svg>Bajar Excel</button>
         <button class="claro" type="button" id="imprimir"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir o PDF</button>
       </div>
+    </section>
+  </div>
+
+  <div class="vista" id="v-usuarios" hidden>
+    <section class="tarjeta">
+      <h1>Usuarios</h1>
+      <p class="nota">Cada quien entra con su nombre y su clave, y en el historial queda quién hizo cada entrega.</p>
+      <ul class="gente" id="usuarios-lista"></ul>
+      <p class="nota" id="usuarios-nota" role="status"></p>
+      <button class="boton" type="button" data-usuario="">Agregar usuario</button>
     </section>
   </div>
 </main>
@@ -173,6 +192,52 @@
     </div>
     <div id="revision" role="status"></div>
     <button class="boton" id="guardar-lista" disabled>Guardar</button>
+  </form>
+</dialog>
+
+<dialog id="cuenta" aria-labelledby="cuenta-nombre">
+  <form novalidate>
+    <div class="cabeza">
+      <h2 id="cuenta-nombre" tabindex="-1"></h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <p class="nota" id="cuenta-perfil"></p>
+    <button class="claro" type="button" id="ir-usuarios" data-ir="usuarios"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg>Usuarios</button>
+    <button class="claro rojo" type="button" data-salir>Salir</button>
+    <p class="error" id="e-salir" role="alert" hidden></p>
+  </form>
+</dialog>
+
+<dialog id="ficha-usuario" aria-labelledby="usuario-titulo">
+  <form id="forma-usuario" autocomplete="off" novalidate>
+    <div class="cabeza">
+      <h2 id="usuario-titulo" tabindex="-1"></h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div class="campos" id="usuario-datos">
+      <div class="campo">
+        <label for="u-nombre">Nombre</label>
+        <input class="entrada" id="u-nombre" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="e-usuario">
+      </div>
+      <fieldset class="perfiles">
+        <legend>¿Qué puede hacer?</legend>
+        <label><input type="radio" name="perfil" value="entrega"><span>Entregar<small>Solo ve el Registro.</small></span></label>
+        <label><input type="radio" name="perfil" value="encargado"><span>Encargado<small>Ve todo y crea usuarios.</small></span></label>
+      </fieldset>
+      <div class="campo">
+        <label for="u-clave" id="u-clave-etiqueta"></label>
+        <input class="entrada" id="u-clave" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="u-clave-nota e-usuario">
+        <p class="nota" id="u-clave-nota"></p>
+      </div>
+      <p class="error" id="e-usuario" role="alert" hidden></p>
+      <button class="boton" id="guardar-usuario"></button>
+      <div class="edicion" id="usuario-edicion"></div>
+    </div>
+    <div class="campos" id="acceso" hidden>
+      <p class="nota">Mándale esto. La clave no se vuelve a ver; si se le olvida, le pones otra.</p>
+      <p id="acceso-texto"></p>
+      <button class="boton" type="button" data-mandar></button>
+    </div>
   </form>
 </dialog>
 

@@ -1,13 +1,17 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import pg from "pg";
 
 const { DATABASE_URL, CLAVE_ACCESO = "", PORT = 3000 } = process.env;
 if (!DATABASE_URL) throw new Error("Falta DATABASE_URL");
-// Se guardan nombres y teléfonos: sin clave puesta, la app no entrega ningún dato.
-const claveLista = CLAVE_ACCESO.length >= 6;
+// CLAVE_ACCESO es la clave del usuario «admin», que crea a los demás desde la app.
+// Se guardan nombres y teléfonos: sin ella puesta, la app no entrega ningún dato.
+const pulir = t => typeof t === "string" ? t.normalize("NFC").trim() : "";
+const CLAVE_ADMIN = pulir(CLAVE_ACCESO), claveLista = CLAVE_ADMIN.length >= 6;
+const PERFILES = ["entrega", "encargado"]; // «entrega» solo registra; «encargado» ve y cambia todo
 const PRODUCTOS = ["sacos", "fundas", "bonos"];
 const COLUMNAS = PRODUCTOS.join(", ");
 const TOPE_PERSONAS = 10000;
@@ -50,6 +54,21 @@ await pool.query(`
     creado timestamptz NOT NULL DEFAULT now(),
     cambio bigint NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id uuid PRIMARY KEY,
+    nombre text NOT NULL CHECK (char_length(nombre) BETWEEN 1 AND 60),
+    entrada text NOT NULL, -- el nombre sin tildes ni mayúsculas: con eso entra
+    perfil text NOT NULL CHECK (perfil IN (${PERFILES.map(p => `'${p}'`).join(", ")})),
+    sal text NOT NULL,
+    clave text NOT NULL, -- cifrada: la que se escribió no se guarda
+    version integer NOT NULL DEFAULT 1, -- sube al cambiar la clave, y así se cierran sus sesiones abiertas
+    creado timestamptz NOT NULL DEFAULT now(),
+    quitado timestamptz
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS usuarios_entrada ON usuarios (entrada) WHERE quitado IS NULL;
+  -- Quién hizo cada entrega. El nombre se copia para que siga ahí aunque después se quite al usuario.
+  ALTER TABLE entregas ADD COLUMN IF NOT EXISTS usuario_id uuid;
+  ALTER TABLE entregas ADD COLUMN IF NOT EXISTS usuario text NOT NULL DEFAULT '';
   CREATE INDEX IF NOT EXISTS personas_cambio ON personas (cambio);
   CREATE INDEX IF NOT EXISTS entregas_cambio ON entregas (cambio);
 `);
@@ -61,19 +80,25 @@ const SQL_ESTADO = `SELECT
     SELECT id, nombre, nota, telefono, zona, ${COLUMNAS}, orden, quitada IS NOT NULL AS quitada
     FROM personas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS personas,
   (SELECT coalesce(json_agg(x), '[]') FROM (
-    SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, quitada IS NOT NULL AS quitada
+    SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, usuario_id, usuario, quitada IS NOT NULL AS quitada
     FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas,
   (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, ${COLUMNAS} FROM inventario WHERE cambio > $1::bigint) x) AS inventario`;
-const estado = async desde => (await pool.query(SQL_ESTADO, [desde])).rows[0];
+async function estado(desde, yo) {
+  const datos = (await pool.query(SQL_ESTADO, [desde])).rows[0];
+  if (yo.perfil !== "encargado") datos.inventario = [];
+  return { ...datos, yo };
+}
+const verUsuarios = async () => ({ usuarios: (await pool.query(`SELECT id, nombre, perfil, (SELECT count(*) FROM entregas WHERE usuario_id=u.id AND quitada IS NULL)::int AS entregas
+  FROM usuarios u WHERE quitado IS NULL ORDER BY entrada`)).rows });
 
 // Los cambios se guardan de uno en uno: así su número sigue el orden real y ningún teléfono se salta uno.
-async function guardar(accion, datos) {
+async function guardar(accion, datos, yo) {
   const c = await pool.connect();
   let rota = false;
   try {
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(7301)");
-    await accion(c, datos);
+    await accion(c, datos, yo);
     await c.query("COMMIT");
   } catch (error) {
     await c.query("ROLLBACK").catch(() => { rota = true; });
@@ -106,20 +131,31 @@ function valoresPersona(d) {
 }
 
 const CAMPOS = ["nombre", "nota", "telefono", "zona", ...PRODUCTOS, "orden"];
-const quitar = tabla => (c, d) => {
+// Quien solo entrega puede corregir o quitar lo suyo, no lo de otros.
+async function exigirSuya(c, d, yo) {
+  if (yo.perfil === "encargado") return;
+  const ajena = await c.query("SELECT 1 FROM entregas WHERE id=$1 AND usuario_id IS DISTINCT FROM $2", [d.id, yo.id]);
+  exigir(!ajena.rowCount, "Esa entrega la hizo otra persona. Pídele al encargado que la corrija.");
+}
+const quitar = tabla => async (c, d, yo) => {
   exigir(esUuid(d.id), "Registro no válido");
+  if (tabla === "entregas") await exigirSuya(c, d, yo);
   return c.query(`UPDATE ${tabla} SET quitada=now(), cambio=nextval('cambios') WHERE id=$1 AND quitada IS NULL`, [d.id]);
 };
 const acciones = {
   // El id lo pone el teléfono: si reintenta por mala señal, la entrega no se duplica.
-  "/api/entrega": (c, d) => {
+  "/api/entrega": (c, d, yo) => {
     exigir(d.persona_id == null || esUuid(d.persona_id), "Persona no válida");
     // Segundos que esperó señal en el teléfono, para guardar la hora real de la entrega.
     const hace = Number.isFinite(d.hace) ? Math.min(Math.max(d.hace, 0), 7 * 86400) : 0;
-    return c.query(`INSERT INTO entregas (id, nombre, zona, ${COLUMNAS}, persona_id, creado, cambio)
-      VALUES ($1,$2,$3,$4,$5,$6,$7, now() - make_interval(secs => $8), nextval('cambios')) ON CONFLICT (id) DO NOTHING`, [...valoresEntrega(d), d.persona_id ?? null, hace]);
+    return c.query(`INSERT INTO entregas (id, nombre, zona, ${COLUMNAS}, persona_id, creado, usuario_id, usuario, cambio)
+      VALUES ($1,$2,$3,$4,$5,$6,$7, now() - make_interval(secs => $8), $9, $10, nextval('cambios')) ON CONFLICT (id) DO NOTHING`, [...valoresEntrega(d), d.persona_id ?? null, hace, yo.id, yo.nombre]);
   },
-  "/api/corregir": (c, d) => c.query("UPDATE entregas SET nombre=$2, zona=$3, sacos=$4, fundas=$5, bonos=$6, cambio=nextval('cambios') WHERE id=$1 AND quitada IS NULL", valoresEntrega(d)),
+  "/api/corregir": async (c, d, yo) => {
+    const valores = valoresEntrega(d);
+    await exigirSuya(c, d, yo);
+    return c.query("UPDATE entregas SET nombre=$2, zona=$3, sacos=$4, fundas=$5, bonos=$6, cambio=nextval('cambios') WHERE id=$1 AND quitada IS NULL", valores);
+  },
   "/api/quitar": quitar("entregas"),
   // Agrega o actualiza personas; nunca borra a las que no vengan en el envío.
   "/api/personas": (c, d) => {
@@ -140,23 +176,61 @@ const acciones = {
     exigir(cantidades.every(n => Number.isInteger(n) && Math.abs(n) <= 100000) && cantidades.some(n => n !== 0), "Hay una cantidad no válida");
     return c.query(`INSERT INTO inventario (id, ${COLUMNAS}, cambio) VALUES ($1,$2,$3,$4,nextval('cambios')) ON CONFLICT (id) DO NOTHING`, [d.id, ...cantidades]);
   },
+  // Crea o cambia un usuario; sin clave escrita, conserva la que tenía.
+  "/api/usuario": async (c, d) => {
+    const nombre = limpiar(d.nombre), entrada = comoEntra(d.nombre), clave = pulir(d.clave);
+    exigir(esUuid(d.id), "Registro no válido");
+    exigir(nombre && entrada && nombre.length <= 60, "Escribe el nombre");
+    exigir(PERFILES.includes(d.perfil), "Elige qué puede hacer");
+    const existe = (await c.query("SELECT 1 FROM usuarios WHERE id=$1 AND quitado IS NULL", [d.id])).rowCount > 0;
+    exigir(clave ? clave.length >= 6 && clave.length <= 100 : existe, "La clave debe tener 6 caracteres o más");
+    const otro = await c.query("SELECT 1 FROM usuarios WHERE entrada=$1 AND quitado IS NULL AND id<>$2", [entrada, d.id]);
+    exigir(!otro.rowCount && !["admin", "administrador"].includes(entrada), `Ya hay un usuario llamado ${nombre}`);
+    const sal = clave && randomBytes(16).toString("hex");
+    return c.query(`INSERT INTO usuarios AS u (id, nombre, entrada, perfil, sal, clave) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (id) DO UPDATE SET nombre=$2, entrada=$3, perfil=$4, sal=CASE WHEN $6='' THEN u.sal ELSE $5 END, clave=CASE WHEN $6='' THEN u.clave ELSE $6 END, version=u.version + ($6<>'')::int
+      WHERE u.quitado IS NULL`, [d.id, nombre, entrada, d.perfil, sal, clave && await cifrar(clave, sal)]);
+  },
+  "/api/quitar-usuario": (c, d) => {
+    exigir(esUuid(d.id), "Registro no válido");
+    return c.query("UPDATE usuarios SET quitado=now() WHERE id=$1 AND quitado IS NULL", [d.id]);
+  },
 };
+const DE_ENTREGA = ["/api/entrega", "/api/corregir", "/api/quitar"]; // lo único que puede hacer el perfil «entrega»
 
-const firmar = texto => createHmac("sha256", CLAVE_ACCESO).update(texto).digest();
-const sesion = firmar("sesion:control-entrega");
-function conSesion(req) {
-  const cookie = /(?:^|;\s*)sesion=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
-  return Boolean(cookie) && timingSafeEqual(Buffer.from(cookie, "hex"), sesion);
+/* ---------- Quién entra ---------- */
+
+const DURA = 30 * 86400; // segundos que dura la sesión
+const ADMIN = { id: null, nombre: "Administrador", perfil: "encargado" };
+const comoEntra = t => limpiar(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const cifrar = async (clave, sal) => (await promisify(scrypt)(clave, sal, 32)).toString("hex");
+const firmar = texto => createHmac("sha256", CLAVE_ADMIN).update(texto).digest("hex");
+const iguales = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+function sesionDe({ id, version }) {
+  const dato = `${id}.${version}.${Date.now() + DURA * 1000}`;
+  return `${dato}.${firmar("sesion:" + dato)}`;
 }
-const fallos = new Map();
-function entrar(req, clave) {
-  const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress, ahora = Date.now();
-  for (const [k, f] of fallos) if (f.hasta <= ahora) fallos.delete(k);
-  const f = fallos.get(ip) || { n: 0 };
-  if (f.n >= 10) return 429;
-  if (timingSafeEqual(firmar(String(clave)), firmar(CLAVE_ACCESO))) { fallos.delete(ip); return 200; }
-  fallos.set(ip, { n: f.n + 1, hasta: ahora + 5 * 60_000 });
-  return 401;
+// Se mira en la base cada vez: al quitar a alguien o cambiarle la clave, sale en el momento.
+async function quienEs(req) {
+  const [, dato, id, version, vence, firma] = /(?:^|;\s*)sesion=((admin|[0-9a-f-]{36})\.(\d{1,9})\.(\d{1,15}))\.([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || "") || [];
+  if (!firma || !iguales(firma, firmar("sesion:" + dato)) || Number(vence) < Date.now()) return null;
+  if (id === "admin") return ADMIN;
+  return (await pool.query("SELECT id, nombre, perfil FROM usuarios WHERE id=$1 AND version=$2 AND quitado IS NULL", [id, Number(version)])).rows[0] || null;
+}
+const intentos = new Map();
+async function entrar(req, d) {
+  const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress, ahora = Date.now(), entrada = comoEntra(d.usuario).slice(0, 60), clave = pulir(d.clave);
+  for (const [k, i] of intentos) if (i.hasta <= ahora) intentos.delete(k);
+  // 10 por usuario y 60 por conexión: en un mismo wifi, que uno se equivoque no frena a los demás.
+  const topes = [[`${ip} ${entrada}`, 10], [ip, 60]];
+  if (topes.some(([k, tope]) => intentos.get(k)?.n >= tope)) return { codigo: 429 };
+  const [, delWifi] = topes.map(([k]) => { const i = intentos.get(k) || { n: 0, hasta: ahora + 5 * 60_000 }; i.n++; intentos.set(k, i); return i; });
+  const u = entrada === "admin" ? { id: "admin", version: 0 } : (await pool.query("SELECT id, version, sal, clave FROM usuarios WHERE entrada=$1 AND quitado IS NULL", [entrada])).rows[0];
+  // Si el usuario no existe se hace el mismo trabajo, para no revelar qué nombres hay.
+  const bien = entrada === "admin" ? iguales(firmar(clave), firmar(CLAVE_ADMIN)) : iguales(await cifrar(clave, u?.sal || "nadie"), u?.clave || "");
+  if (!bien) return { codigo: 401 };
+  intentos.delete(topes[0][0]); delWifi.n--;
+  return { codigo: 200, sesion: sesionDe(u) };
 }
 
 async function leer(req, tope = 4000) {
@@ -190,18 +264,24 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === "GET" && Object.hasOwn(archivos, ruta)) { const a = archivos[ruta]; return enviar(200, a.cuerpo, a.tipo, { "cache-control": a.cache }); }
     if (ruta === "/api/health") return json(200, { ok: true });
     if (!claveLista) return json(503, { error: "Falta poner CLAVE_ACCESO en Render, de 6 caracteres o más." });
+    const galleta = (valor, dura) => ({ "set-cookie": `sesion=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${dura}${req.headers["x-forwarded-proto"] === "https" ? "; Secure" : ""}` });
+    if (req.method === "POST" && ruta === "/api/salir") return json(200, { ok: true }, galleta("", 0));
     if (req.method === "POST" && ruta === "/api/entrar") {
-      const codigo = entrar(req, (await leer(req)).clave);
-      if (codigo !== 200) return json(codigo, { error: codigo === 429 ? "Demasiados intentos. Espera 5 minutos." : "Esa clave no es correcta." });
-      const seguro = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
-      return json(200, { ok: true }, { "set-cookie": `sesion=${sesion.toString("hex")}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${seguro}` });
+      const d = await leer(req);
+      exigir(d.usuario !== undefined, "La app se actualizó: recarga esta página y entra con tu usuario.");
+      const { codigo, sesion } = await entrar(req, d);
+      if (codigo !== 200) return json(codigo, { error: codigo === 429 ? "Demasiados intentos. Espera 5 minutos." : "Usuario o clave incorrectos." });
+      return json(200, { ok: true }, galleta(sesion, DURA));
     }
-    if (!conSesion(req)) return json(401, { error: "Escribe la clave de acceso." });
-    const pedido = Number(new URLSearchParams(consulta).get("desde")), desde = Number.isSafeInteger(pedido) && pedido > 0 ? pedido : 0;
-    if (req.method === "GET" && ruta === "/api/estado") return json(200, await estado(desde));
+    const yo = await quienEs(req);
+    if (!yo) return json(401, { error: "Entra con tu usuario y tu clave." });
+    const encargado = yo.perfil === "encargado", pedido = Number(new URLSearchParams(consulta).get("desde")), desde = Number.isSafeInteger(pedido) && pedido > 0 ? pedido : 0;
+    if (req.method === "GET" && ruta === "/api/estado") return json(200, await estado(desde, yo));
+    if (req.method === "GET" && ruta === "/api/usuarios" && encargado) return json(200, await verUsuarios());
     if (req.method === "POST" && Object.hasOwn(acciones, ruta)) {
-      await guardar(acciones[ruta], await leer(req, ruta === "/api/personas" ? 4_000_000 : undefined));
-      return json(200, await estado(desde));
+      if (!encargado && !DE_ENTREGA.includes(ruta)) return json(403, { error: "Tu usuario solo puede registrar entregas." });
+      await guardar(acciones[ruta], await leer(req, ruta === "/api/personas" ? 4_000_000 : undefined), yo);
+      return json(200, ruta.endsWith("usuario") ? await verUsuarios() : await estado(desde, yo));
     }
     json(404, { error: "No existe" });
   } catch (error) {

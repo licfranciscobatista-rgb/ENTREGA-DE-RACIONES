@@ -6,6 +6,7 @@ const PRODUCTOS = {
   fundas: { nombre: "Fundas", uno: "funda" },
   bonos: { nombre: "Bonos", uno: "bono" },
 };
+const PERFILES = { entrega: "Entregar: solo ve el Registro", encargado: "Encargado: ve todo y crea usuarios" };
 const OTRA_ZONA = "__otra__";
 const TOPE_FILAS = 200;
 const TOPE_OPCIONES = 6; // en Registro salen pocas: la lista completa solo se ve en Personas
@@ -33,6 +34,7 @@ const vacio = () => ({ hasta: 0, ...Object.fromEntries(TABLAS.map(t => [t, new M
 let servidor = vacio(), cola = [];
 try { cola = JSON.parse(localStorage.getItem("cola")) || []; } catch { /* sin memoria local */ }
 let cargado = false, conectado = null, trabajando = false;
+let yo = null, turno = 0; // yo: quién entró; turno cambia al entrar o salir, para no mezclar respuestas de otro usuario
 let seccion = "registro", zonas = null, modo = null, abiertaA = 0;
 let elegida = null, ultima = null, notaPuesta; // elegida: la que se tocó entre varias que coinciden; ultima: la última entrega hecha aquí
 const filtro = { estado: "", historial: "" };
@@ -85,15 +87,19 @@ function buscarGente(gente, escrito, texto = textoPersona) {
 }
 
 async function pedir(ruta, cuerpo) {
+  const mio = turno;
   const r = await fetch(`${ruta}?desde=${servidor.hasta}`, { ...(cuerpo && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) }), signal: AbortSignal.timeout?.(25000) });
   const d = await r.json();
+  if (mio !== turno) throw Object.assign(new Error("Cambió el usuario"), { vieja: true });
   if (!r.ok) throw Object.assign(new Error(d.error), { codigo: r.status });
   return d;
 }
 const guardarCola = () => { try { localStorage.setItem("cola", JSON.stringify(cola)); } catch { /* sin memoria local */ } };
 function encolar(ruta, cuerpo) { cola.push({ ruta, cuerpo }); guardarCola(); pintar(); sincronizar(); }
 function recibir(d) {
-  if (d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
+  const antes = yo; yo = d.yo;
+  if (!antes || antes.id !== yo.id || antes.nombre !== yo.nombre || antes.perfil !== yo.perfil) ponerCuenta();
+  if ((antes && antes.perfil !== yo.perfil) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
   const primera = !cargado, nuevas = TABLAS.some(t => d[t].length);
   for (const tabla of TABLAS) for (const { quitada, ...x } of d[tabla]) quitada ? servidor[tabla].delete(x.id) : servidor[tabla].set(x.id, x);
   servidor.hasta = d.hasta; cargado = true; mostrar("app");
@@ -118,8 +124,8 @@ async function sincronizar() {
     }
     conectado = true;
   } catch (e) {
-    if (e.codigo === 401) mostrar("entrar");
-    else { conectado = false; if (!cargado) $("#cargando").textContent = e.codigo === 503 && e.message ? e.message : "Sin conexión. Intentando de nuevo…"; }
+    if (e.codigo === 401) olvidar();
+    else if (!e.vieja) { conectado = false; if (!cargado) $("#cargando").textContent = e.codigo === 503 && e.message ? e.message : "Sin conexión. Intentando de nuevo…"; }
   } finally { trabajando = false; pintarEstado(); }
 }
 
@@ -128,16 +134,17 @@ async function sincronizar() {
 function mostrar(pantalla) {
   if (document.body.dataset.pantalla === pantalla) return;
   document.body.dataset.pantalla = pantalla;
-  if (pantalla === "entrar") $("#clave").focus();
+  if (pantalla === "entrar") $("#usuario").focus();
 }
 function irASeccion() {
-  const pedida = location.hash.slice(1);
+  const pedida = yo?.perfil === "entrega" ? "registro" : location.hash.slice(1); // quien solo entrega no pasa del Registro
   seccion = document.getElementById("v-" + pedida) ? pedida : "registro";
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   document.querySelectorAll(".vista").forEach(v => { v.hidden = v.id !== "v-" + seccion; });
   document.querySelectorAll(".menu a").forEach(a => a.getAttribute("href") === "#" + seccion ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   scrollTo(0, 0);
   pintar();
+  if (seccion === "usuarios" && yo) cargarUsuarios();
 }
 let relojAviso;
 function avisar(texto, { malo = false } = {}) {
@@ -149,14 +156,14 @@ function pintarEstado() {
   const e = $("#estado"), n = cola.length;
   e.dataset.tono = conectado === false ? "mal" : n || conectado === null ? "espera" : "bien";
   const texto = conectado === null ? "Conectando…" : conectado === false ? (n ? `Sin conexión · ${n} por enviar` : "Sin conexión") : n ? "Guardando…" : "Guardado";
-  if (e.textContent !== texto) e.textContent = texto;
+  if (e.textContent !== texto) e.innerHTML = texto.split(/ (?=·)/).map(x => `<span>${x}</span>`).join(" ");
 }
 function pintar() {
   pintarEstado();
   if (!cargado) return;
   const datos = vista(), grupos = agruparPorZona(datos);
   pintarZonas(grupos.map(g => g.zona));
-  ({ registro: pintarRegistro, historial: pintarHistorial, lista: pintarLista, inventario: pintarInventario, reportes: pintarReporte })[seccion](datos, grupos);
+  ({ registro: pintarRegistro, historial: pintarHistorial, lista: pintarLista, inventario: pintarInventario, reportes: pintarReporte, usuarios: pintarUsuarios })[seccion](datos, grupos);
   // Si otro teléfono le entregó mientras la ficha estaba abierta, se ve antes de confirmar.
   if (modo?.tipo !== "entregar") return;
   const ahora = datos.gente.find(p => p.id === modo.persona.id);
@@ -191,11 +198,12 @@ function filaPersona(p) {
   const cantidades = detalle(p.falta);
   return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${esc([p.zona, p.nota].filter(Boolean).join(" · "))}</small></span>${p.listo ? `<span class="recibida">${icono("listo")}Ya recibió</span>` : `<span class="toca">${(cantidades.length ? cantidades : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>`}${icono("ir")}</button></li>`;
 }
+const puedeCorregir = e => yo.perfil === "encargado" || e.usuario_id === yo.id;
 // Lo que hay que darle a la persona, con el botón para confirmar.
 function tarjetaPersona(p) {
   const falta = TIPOS.filter(t => p.falta[t]), id = esc(p.id);
   return `<li class="elegida"><div><h2>${falta.length ? "Dale a " : ""}${esc(p.nombre)}</h2><p class="nota">${lineaPersona(p)}</p></div>
-    ${p.recibidas.length ? `<div class="recibio"><p>${icono("listo")}${p.listo ? "Ya recibió lo suyo" : "Ya recibió una parte"}</p>${p.recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc(cuando(e.creado))}</small></span><button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button></div>`).join("")}</div>` : ""}
+    ${p.recibidas.length ? `<div class="recibio"><p>${icono("listo")}${p.listo ? "Ya recibió lo suyo" : "Ya recibió una parte"}</p>${p.recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc([cuando(e.creado), e.usuario].filter(Boolean).join(" · "))}</small></span>${puedeCorregir(e) ? `<button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button>` : ""}</div>`).join("")}</div>` : ""}
     ${falta.length ? `<ul class="dale">${falta.map(t => `<li><strong>${num(p.falta[t])}</strong>${palabraDe(t, p.falta[t])}</li>`).join("")}</ul><button class="boton" type="button" data-confirmar="${id}">Confirmar entrega</button>` : ""}
     <button class="claro" type="button" data-otra="${id}">${p.listo ? "Darle algo más" : falta.length ? "Dar otra cantidad" : "Poner la cantidad"}</button></li>`;
 }
@@ -213,7 +221,7 @@ function pintarRegistro({ gente, entregas }) {
   $("#gente-lista").innerHTML = escrito.length > 1
     ? (sola ? tarjetaPersona(sola) : "") + (sola && otras.length ? `<li class="nota tambien">También coinciden:</li>` : "") + otras.slice(0, TOPE_OPCIONES).map(filaPersona).join("")
       + `<li><button type="button" class="persona" data-nueva>${icono("mas")}<span>Registrar a «${esc(escrito)}»<small>Si no está en la lista</small></span></button></li>`
-    : !escrito && !gente.length ? `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>` : "";
+    : !escrito && !gente.length ? yo.perfil === "entrega" ? `<li class="vacio">Todavía no hay lista. El encargado la pone en Personas.</li>` : `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>` : "";
 }
 
 const cantidadesFila = c => TIPOS.map(t => `<td class="n" data-n="${Number(c[t])}" data-p="${palabraDe(t, c[t])}">${num(c[t])}</td>`).join("");
@@ -221,10 +229,10 @@ const tabla = (titulos, filas) => `<table><thead><tr>${titulos.map(t => `<th>${t
 function pintarHistorial({ entregas }, grupos) {
   pintarFiltro("historial", grupos.filter(g => g.entregas.length));
   const escrito = limpio($("#buscar").value), suyas = entregas.filter(enFiltro("historial"));
-  const halladas = escrito ? buscar(suyas, escrito, e => `${e.nombre} ${e.zona}`) : suyas, porEnviar = new Set(cola.map(o => o.cuerpo.id));
+  const halladas = escrito ? buscar(suyas, escrito, e => `${e.nombre} ${e.zona} ${e.usuario}`) : suyas, porEnviar = new Set(cola.map(o => o.cuerpo.id));
   $("#historial-nota").textContent = cuantas(halladas.length, "entrega", "entregas");
   $("#historial-lista").innerHTML = !halladas.length ? `<p class="vacio">${entregas.length ? "Ninguna entrega coincide." : "Todavía no hay entregas."}</p>`
-    : tabla(["Hora", "Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(e => `<tr><td class="hora">${porEnviar.has(e.id) ? "Enviando…" : esc(cuando(e.creado))}</td><td class="nombre">${esc(e.nombre)}</td><td class="zona">${esc(e.zona)}</td>${cantidadesFila(e)}
+    : tabla(["Hora", "Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(e => `<tr><td class="hora">${porEnviar.has(e.id) ? "Enviando…" : esc(cuando(e.creado))}</td><td class="nombre">${esc(e.nombre)}${e.usuario ? `<small>Entregó ${esc(e.usuario)}</small>` : ""}</td><td class="zona">${esc(e.zona)}</td>${cantidadesFila(e)}
       <td class="accion"><button type="button" data-entrega="${esc(e.id)}" aria-label="Corregir la entrega de ${esc(e.nombre)}">Corregir</button></td></tr>`));
 }
 const ESTADOS = { "": ["Todas", () => true], faltan: ["Faltan", p => !p.listo], listos: ["Ya recibieron", p => p.listo] };
@@ -260,7 +268,7 @@ function armarInforme() {
   const parte = (titulo, columnas, filas) => !filas.length ? "" : `<h2>${titulo}</h2><table><thead><tr>${columnas.map(c => `<th>${c}</th>`).join("")}${TIPOS.map(t => `<th class="n">${PRODUCTOS[t].nombre}</th>`).join("")}</tr></thead><tbody>${filas.map(([textos, c]) => `<tr>${textos.map(x => `<td>${esc(x)}</td>`).join("")}${TIPOS.map(t => `<td class="n">${num(c[t])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   $("#informe-fecha").textContent = new Date().toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
   $("#informe").innerHTML = parte("Inventario", [""], datos.contado ? [[["Había"], datos.entro], [["Se entregó"], datos.salio], [["Queda"], datos.queda]] : [])
-    + parte("Quién recibió", ["Nombre", "Zona", "Hora"], grupos.flatMap(g => [...g.entregas].reverse().map(e => [[e.nombre, g.zona, cuando(e.creado)], e])))
+    + parte("Quién recibió", ["Nombre", "Zona", "Hora", "Entregó"], grupos.flatMap(g => [...g.entregas].reverse().map(e => [[e.nombre, g.zona, cuando(e.creado), e.usuario], e])))
     + parte("Quién falta por recibir", ["Nombre", "Zona", "Teléfono"], grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [[p.nota ? `${p.nombre} (${p.nota})` : p.nombre, g.zona, p.telefono], p.falta])));
 }
 
@@ -371,7 +379,7 @@ function entregar({ id: persona_id = null, nombre, zona }, cantidades) {
   const id = crypto.randomUUID();
   ultima = { id, dicho: `${nombre}: ${juntar(detalle(cantidades))}` };
   elegida = null; $("#quien").value = "";
-  encolar("/api/entrega", { id, persona_id, nombre, zona, ...cantidades, creado: new Date().toISOString() });
+  encolar("/api/entrega", { id, persona_id, nombre, zona, ...cantidades, creado: new Date().toISOString(), usuario_id: yo.id, usuario: yo.nombre });
   scrollTo(0, 0); $("#quien").focus({ preventScroll: true }); // listo para el próximo nombre
 }
 // Se guarda la diferencia con lo que decía la app al abrir: si otro teléfono entrega mientras tanto, también cuenta.
@@ -428,6 +436,95 @@ $("#forma-lista").addEventListener("submit", e => {
   avisar(`Lista guardada: ${dePersonas(lista.length)}`);
 });
 
+/* ---------- Usuarios: quién entró, crear, cambiar y salir ---------- */
+
+let usuarios = null, avisoUsuarios = "", fichaUsuario = null;
+function ponerCuenta() {
+  document.body.dataset.perfil = yo.perfil;
+  $("#yo").innerHTML = `<b aria-hidden="true">${esc(yo.nombre[0].toUpperCase())}</b><span>${esc(yo.nombre)}</span>`;
+  $("#yo").setAttribute("aria-label", `Tu cuenta: ${yo.nombre}`); $("#yo").hidden = false;
+  $("#cuenta-nombre").textContent = yo.nombre; $("#cuenta-perfil").textContent = PERFILES[yo.perfil];
+  $("#ir-usuarios").hidden = yo.perfil !== "encargado";
+  irASeccion();
+}
+// Al salir no queda nada del usuario anterior en la pantalla ni en la memoria; lo que falte por enviar, sí.
+function olvidar() {
+  turno++; yo = usuarios = ultima = elegida = null; servidor = vacio(); cargado = false; conectado = null;
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  document.querySelectorAll("main input").forEach(i => { i.value = ""; });
+  mostrar("entrar");
+}
+async function salir() {
+  const e = $("#e-salir");
+  e.hidden = true;
+  if (cola.length) e.textContent = `Falta enviar ${cuenta(cola.length, "cambio", "cambios")}. Espera a tener señal y vuelve a tocar Salir.`;
+  else try { await pedir("/api/salir", {}); return olvidar(); } catch { e.textContent = "Sin conexión. Intenta otra vez."; }
+  e.hidden = false;
+}
+async function cargarUsuarios() {
+  try { ({ usuarios } = await pedir("/api/usuarios")); avisoUsuarios = ""; }
+  catch (e) {
+    if (e.vieja) return;
+    if (e.codigo === 401) return olvidar();
+    avisoUsuarios = e.codigo ? e.message : "Sin conexión. Abre esta parte cuando vuelva la señal.";
+  }
+  pintar();
+}
+function pintarUsuarios() {
+  $("#usuarios-nota").textContent = avisoUsuarios || (usuarios ? "" : "Cargando…");
+  $("#usuarios-nota").hidden = !$("#usuarios-nota").textContent;
+  $("#usuarios-lista").innerHTML = !usuarios ? "" : `<li class="fijo">Administrador<small>Entra con el usuario «admin»</small></li>`
+    + usuarios.map(u => `<li><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${u.perfil === "encargado" ? "Encargado" : "Solo entrega"} · ${cuenta(u.entregas, "entrega", "entregas")}</small></span>${icono("ir")}</button></li>`).join("");
+}
+function abrirUsuario(u) {
+  fichaUsuario = u || { id: crypto.randomUUID() };
+  $("#usuario-titulo").textContent = u ? u.nombre : "Agregar usuario";
+  $("#u-nombre").value = u?.nombre || ""; $("#u-clave").value = "";
+  $(`[name=perfil][value="${u?.perfil || "entrega"}"]`).checked = true;
+  $("#u-clave-etiqueta").textContent = u ? "Clave nueva" : "Clave";
+  $("#u-clave-nota").textContent = u ? "Déjala vacía para que siga la misma." : "6 caracteres o más.";
+  $("#guardar-usuario").textContent = u ? "Guardar" : "Crear usuario";
+  $("#usuario-edicion").innerHTML = u && u.id !== yo.id ? `<button class="claro rojo" type="button" data-quitar-usuario>Quitar usuario</button>` : "";
+  $("#usuario-edicion").hidden = !$("#usuario-edicion").innerHTML;
+  $("#e-usuario").hidden = true; $("#usuario-datos").hidden = false; $("#acceso").hidden = true;
+  $("#ficha-usuario").showModal();
+  (u ? $("#usuario-titulo") : $("#u-nombre")).focus({ preventScroll: true });
+}
+// Los usuarios no esperan en cola como las entregas: se guardan al momento o se avisa.
+async function mandarUsuario(ruta, cuerpo) {
+  const boton = $("#guardar-usuario"), e = $("#e-usuario");
+  if (boton.disabled) return false;
+  boton.disabled = true; e.hidden = true;
+  try { ({ usuarios } = await pedir(ruta, cuerpo)); pintar(); return true; }
+  catch (x) {
+    if (x.codigo === 401) olvidar();
+    else if (!x.vieja) { e.textContent = x.codigo ? x.message : "Sin conexión. Intenta otra vez."; e.hidden = false; }
+    return false;
+  } finally { boton.disabled = false; }
+}
+$("#forma-usuario").addEventListener("submit", async e => {
+  e.preventDefault();
+  const nombre = limpio($("#u-nombre").value), clave = $("#u-clave").value.trim(), perfil = $("[name=perfil]:checked").value;
+  if ($("#usuario-datos").hidden || !await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave })) return;
+  if (!clave) { $("#ficha-usuario").close(); return avisar(`Guardado: ${nombre}`); }
+  $("#usuario-titulo").textContent = `Acceso de ${nombre}`;
+  $("#acceso-texto").textContent = `Registro de entrega\n${location.origin}\nUsuario: ${nombre}\nClave: ${clave}`;
+  $("[data-mandar]").textContent = porCompartir() ? "Mandar acceso" : "Copiar acceso";
+  $("#u-clave").value = ""; $("#usuario-datos").hidden = true; $("#acceso").hidden = false;
+  $("[data-mandar]").focus();
+});
+const porCompartir = () => Boolean(navigator.share) && matchMedia("(pointer:coarse)").matches; // en el teléfono abre WhatsApp y los demás
+async function mandarAcceso(boton) {
+  const text = $("#acceso-texto").textContent;
+  try { if (porCompartir()) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); boton.textContent = "Copiado"; } }
+  catch (e) { if (e.name !== "AbortError") boton.textContent = "No se pudo. Copia el texto de arriba"; }
+}
+async function quitarUsuario(boton) {
+  if (!boton.dataset.seguro) { boton.dataset.seguro = Date.now(); boton.textContent = "Sí, quitarlo"; return; }
+  if (Date.now() - boton.dataset.seguro < 400) return;
+  if (await mandarUsuario("/api/quitar-usuario", { id: fichaUsuario.id })) { $("#ficha-usuario").close(); avisar(`${fichaUsuario.nombre} ya no puede entrar`); }
+}
+
 /* ---------- Botones, buscadores y reportes ---------- */
 
 document.addEventListener("click", e => {
@@ -446,6 +543,12 @@ document.addEventListener("click", e => {
   else if ("nueva" in d) abrir({ tipo: "nueva", nombre: limpio($("#quien").value) });
   else if ("agregar" in d) abrir({ tipo: "persona" });
   else if ("quitar" in d) quitar(b);
+  else if ("cuenta" in d) { $("#e-salir").hidden = true; $("#cuenta").showModal(); $("#cuenta-nombre").focus(); }
+  else if (d.ir) { $("#cuenta").close(); location.hash = d.ir; }
+  else if ("salir" in d) salir();
+  else if ("usuario" in d) abrirUsuario(usuarios?.find(u => u.id === d.usuario));
+  else if ("quitarUsuario" in d) quitarUsuario(b);
+  else if ("mandar" in d) mandarAcceso(b);
   else if ("pegar" in d) { revisarLista(); $("#pegar").showModal(); $("#texto-lista").focus(); }
 });
 for (const id of ["#buscar", "#buscar-lista"]) $(id).addEventListener("input", pintar);
@@ -464,8 +567,8 @@ $("#exportar").addEventListener("click", () => {
     ...grupos.map(g => [g.zona, g.listos, g.gente.length, ...valores(g.dado)]),
     ["Total", datos.gente.length - faltan.length, datos.gente.length, ...valores(sumar(datos.entregas))],
     ...(datos.contado ? [[], ["Inventario", "", "", ...nombres], ["Había", "", "", ...valores(datos.entro)], ["Se entregó", "", "", ...valores(datos.salio)], ["Queda", "", "", ...valores(datos.queda)]] : []),
-    [], ["Entregas"], ["Zona", "Nombre", "Fecha", ...nombres, "Hora"],
-    ...grupos.flatMap(g => [...g.entregas].reverse().map(e => { const f = new Date(e.creado); return [g.zona, e.nombre, f.toLocaleDateString("en-CA"), ...valores(e), f.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })]; })),
+    [], ["Entregas"], ["Zona", "Nombre", "Fecha", ...nombres, "Hora", "Entregó"],
+    ...grupos.flatMap(g => [...g.entregas].reverse().map(e => { const f = new Date(e.creado); return [g.zona, e.nombre, f.toLocaleDateString("en-CA"), ...valores(e), f.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), e.usuario]; })),
     ...(faltan.length ? [[], ["Faltan por recibir"], ["Zona", "Nombre", "Teléfono", ...nombres], ...grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [g.zona, p.nombre, p.telefono, ...valores(p.falta)]))] : []),
   ];
   const a = document.createElement("a");
@@ -478,7 +581,7 @@ $("#exportar").addEventListener("click", () => {
 $("#entrar").addEventListener("submit", async e => {
   e.preventDefault();
   $("#e-clave").hidden = true;
-  try { await pedir("/api/entrar", { clave: $("#clave").value }); $("#clave").value = ""; mostrar(cargado ? "app" : "cargando"); sincronizar(); }
+  try { await pedir("/api/entrar", { usuario: $("#usuario").value, clave: $("#clave").value }); turno++; $("#clave").value = ""; $("#cargando").textContent = "Cargando…"; mostrar("cargando"); sincronizar(); }
   catch (x) { $("#e-clave").textContent = x.codigo ? x.message : "Sin conexión. Intenta otra vez."; $("#e-clave").hidden = false; }
 });
 
