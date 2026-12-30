@@ -17,11 +17,11 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 
 ## Cómo funciona
 
-- **Registro**: solo para recolectar, en tres pasos: se elige la zona, se escribe el nombre (solo sale gente de esa zona) y se confirma qué se entrega y cuánto, ya puesto con lo que le toca. No muestra la lista ni el inventario.
+- **Registro**: solo para recolectar, en tres pasos: se elige la zona, se toca o se escribe el nombre (solo sale gente de esa zona) y se confirma qué se entrega y cuánto, ya puesto con lo que le toca. Dice si la persona no ha recibido, si recibió parcial o completo. No muestra el inventario.
 - **Historial**: las entregas hechas, para buscar, corregir o quitar.
 - **Personas**: la lista con lo que le toca a cada una y su zona. Se pega una sola vez.
   Cada persona tiene su repartidor: quien entra con ese nombre solo ve esa lista, y el administrador puede cambiarle la lista en Usuarios.
-- **Inventario**: se pone cuánto hay de cada cosa y cada entrega lo va restando. Avisa si no alcanza para quienes faltan.
+- **Inventario**: se pone lo que llegó. Las listas cuentan como despachadas desde que se pegan, así que lo que queda es lo que llegó menos lo despachado. Un cuadro por zona muestra lo despachado a cada una, lo que llegó y lo que queda, y aparte dice cuánto recibió ya la gente.
 - **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de administrador y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Administrador». Cada entrega guarda quién la hizo.
 - **Reportes**: el informe final en Excel y en PDF, con el inventario, el reparto por zona, quién recibió y quién falta.
 
@@ -35,4 +35,4 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 - Las claves de los usuarios se guardan cifradas: si a alguien se le olvida, se le pone otra. Si el único administrador olvida la suya, se borra su fila de `usuarios` en Neon y el próximo que se registre queda de administrador.
 - Cada entrega lleva un `id` que pone el teléfono, para que un reintento por mala señal no la duplique.
 - Nada se borra de la base: se marca `quitada`, y `cambio` le dice a cada teléfono qué hay nuevo.
-- La tabla `inventario` guarda lo que entra; al contar de nuevo guarda la diferencia. Lo que queda es esa suma menos lo entregado.
+- La tabla `inventario` guarda lo que llega; al contar de nuevo guarda la diferencia. Lo que queda es esa suma menos lo que piden las listas y menos lo que se haya dado fuera de ellas.

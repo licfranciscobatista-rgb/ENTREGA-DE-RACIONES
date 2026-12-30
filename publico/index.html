@@ -93,11 +93,13 @@
       </div>
       <div class="nota" id="busqueda-nota" role="status"></div>
       <form id="dar" novalidate hidden>
-        <div><h2 id="dar-nombre"></h2><p class="nota" id="dar-datos"></p></div>
+        <div class="cabeza"><div><h2 id="dar-nombre"></h2><p class="nota" id="dar-datos"></p></div><button class="enlace" type="button" data-volver>Otra persona</button></div>
+        <p class="sello" id="dar-estado"></p>
         <div class="recibio" id="dar-recibio"></div>
         <div class="campos" id="dar-que">
           <div><h2 class="rotulo"><b>3</b>¿Qué se le entrega?</h2><p class="nota" id="dar-toca"></p></div>
           <div class="productos" id="dar-productos"></div>
+          <p class="sello" id="dar-resultado" role="status"></p>
           <p class="error" id="e-dar" role="alert" hidden>Pon al menos una cantidad.</p>
           <button class="boton">Confirmar entrega</button>
         </div>
@@ -119,7 +121,7 @@
 
   <div class="vista" id="v-lista" hidden>
     <section class="tarjeta">
-      <h1>Lo que le toca a cada zona</h1>
+      <h1>Despachado a cada zona</h1>
       <div id="lista-zonas"></div>
       <div class="acciones">
         <button class="claro" type="button" data-pegar><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg>Pegar una lista</button>
@@ -144,6 +146,8 @@
         <button class="claro" type="button" data-inventario="suma"><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Llegó más</button>
         <button class="claro" type="button" data-inventario="conteo"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg>Corregir</button>
       </div>
+      <h2 id="despacho-titulo">Despachado por zona</h2>
+      <div id="despacho"></div>
     </section>
   </div>
 
@@ -151,12 +155,14 @@
     <section class="tarjeta">
       <div class="impreso"><svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg></div>
       <div><h1>Informe de entregas</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
-      <h2>Repartido por zona</h2>
+      <h2 id="despachado-titulo">Despachado por zona</h2>
+      <div id="reporte-despacho"></div>
+      <h2 id="entregado-titulo">Entregado a la gente, por zona</h2>
       <div id="reporte"></div>
-      <h2 id="reparte-titulo">Repartido por repartidor</h2>
+      <h2 id="reparte-titulo">Entregado a la gente, por repartidor</h2>
       <div id="reporte-reparte"></div>
       <div class="impreso" id="informe"></div>
-      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: inventario, reparto por zona, quién recibió y quién falta.</p>
+      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado por zona, lo que queda, quién recibió y quién falta.</p>
       <div class="acciones">
         <button class="claro" type="button" id="exportar"><svg class="ico" aria-hidden="true"><use href="#i-bajar"/></svg>Bajar Excel</button>
         <button class="claro" type="button" id="imprimir"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir o PDF</button>
