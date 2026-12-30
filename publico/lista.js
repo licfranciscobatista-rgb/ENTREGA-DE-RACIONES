@@ -79,7 +79,7 @@ export function leerLista(texto) {
       if (!/\d/.test(linea) && celdas.some(c => campoDe(c) === "nombre")) { cerrarTotales(); columnas = celdas.map(campoDe); continue; }
       if (columnas) {
         const p = {};
-        columnas.forEach((campo, i) => { const v = celdas[i] || ""; if (campo) p[campo] = TIPOS.includes(campo) ? Number(v.replace(/[.,](?=\d{3}(?!\d))/g, "").match(/\d+/)?.[0] || 0) : v; });
+        columnas.forEach((campo, i) => { const v = celdas[i] || ""; if (campo) p[campo] = TIPOS.includes(campo) ? Number(v.replace(/[.,](?=\d{3}(?!\d))/g, "").match(/\d+/)?.[0] || 0) : campo === "telefono" && !/\d/.test(v) ? "" : v; }); // «sin teléfono» se deja vacío
         if (dudosa) {
           const enOriginal = partir(original), dudas = columnas.filter((campo, i) => campo && /\[\s*revisar/i.test(enOriginal[i] || "")).map(campo => DUDA[campo] || campo);
           p.nota = [p.nota, `Revisar ${dudas.join(", ")}`].filter(Boolean).join(" · ");

@@ -219,8 +219,9 @@ function filaPersona(p) {
   return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${[recibio, esc([p.reparte, p.nota].filter(Boolean).join(" · "))].filter(Boolean).join(" · ")}</small></span><span class="toca">${(cantidades.length ? cantidades : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>${icono("ir")}</button></li>`;
 }
 const estadoDe = p => p.listo ? "Completo" : p.recibidas.length ? `Parcial, falta: ${juntar(detalle(p.falta))}` : "No";
-// Las entregas van a nombre del líder de la zona; si no tiene, de quien la registró.
-const quienEntrego = e => lideres.get(igualar(e.zona)) || e.usuario || "";
+// Las entregas van a nombre del líder de la zona. Si no tiene, solo se dice quién la registró cuando fue otra persona.
+const quienEntrego = e => lideres.get(igualar(e.zona)) || "";
+const pieEntrega = e => quienEntrego(e) ? `Entregó ${quienEntrego(e)}` : e.usuario && e.usuario_id !== yo.id ? `Registró ${e.usuario}` : "";
 const puedeCorregir = e => yo.perfil === "encargado" || e.usuario_id === yo.id;
 // Solo toca la página si algo cambió: así no se pierde lo que se está escribiendo o tocando.
 const puesto = new Map();
@@ -229,7 +230,7 @@ function poner(sel, html) { if (puesto.get(sel) !== html) { puesto.set(sel, html
 function pintarDar(p) {
   $("#dar").hidden = !p;
   if (!p) { dando = null; return; }
-  const firma = JSON.stringify([p.id, p.nombre, lineaPersona(p), p.falta, p.recibidas.map(e => [e.id, quienEntrego(e), TIPOS.map(t => e[t])])]);
+  const firma = JSON.stringify([p.id, p.nombre, lineaPersona(p), p.falta, p.recibidas.map(e => [e.id, pieEntrega(e), TIPOS.map(t => e[t])])]);
   if (dando?.firma === firma) return;
   dando = { id: p.id, firma, falta: p.falta };
   const estado = p.listo ? "completo" : p.recibidas.length ? "parcial" : "nada";
@@ -238,7 +239,7 @@ function pintarDar(p) {
   const toca = detalle(p.falta);
   $("#dar-nombre").textContent = p.nombre; $("#dar-datos").innerHTML = lineaPersona(p);
   $("#dar-recibio").hidden = !p.recibidas.length;
-  $("#dar-recibio").innerHTML = `${p.recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc([cuando(e.creado), quienEntrego(e)].filter(Boolean).join(" · "))}</small></span>${puedeCorregir(e) ? `<button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button>` : ""}</div>`).join("")}`;
+  $("#dar-recibio").innerHTML = `${p.recibidas.map(e => `<div><span>${juntar(detalle(e))}<small>${esc([cuando(e.creado), pieEntrega(e)].filter(Boolean).join(" · "))}</small></span>${puedeCorregir(e) ? `<button type="button" class="enlace" data-entrega="${esc(e.id)}">Corregir</button>` : ""}</div>`).join("")}`;
   $("#dar-despachado").textContent = `Despachado: ${juntar(detalle(p.despachado)) || "la lista no dice cuánto"}`;
   $("#dar-toca").textContent = p.listo ? "Pon solo lo que le das de más." : !toca.length ? "Pon la cantidad." : p.recibidas.length ? `Le falta recibir: ${juntar(toca)}.` : "";
   $("#dar-toca").hidden = !$("#dar-toca").textContent;
@@ -291,10 +292,10 @@ const tabla = (titulos, filas) => `<table><thead><tr>${titulos.map(t => `<th>${t
 function pintarHistorial({ entregas }, grupos) {
   pintarFiltro("historial", grupos.filter(g => g.entregas.length));
   const escrito = limpio($("#buscar").value), suyas = entregas.filter(enFiltro("historial"));
-  const halladas = escrito ? buscar(suyas, escrito, e => `${e.nombre} ${e.zona} ${quienEntrego(e)}`) : suyas, porEnviar = new Set(cola.map(o => o.cuerpo.id));
+  const halladas = escrito ? buscar(suyas, escrito, e => `${e.nombre} ${e.zona} ${pieEntrega(e)}`) : suyas, porEnviar = new Set(cola.map(o => o.cuerpo.id));
   $("#historial-nota").textContent = cuantas(halladas.length, "entrega", "entregas");
   $("#historial-lista").innerHTML = !halladas.length ? `<p class="vacio">${entregas.length ? "Ninguna entrega coincide." : "Todavía no hay entregas."}</p>`
-    : tabla(["Hora", "Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(e => `<tr><td class="hora">${porEnviar.has(e.id) ? "Enviando…" : esc(cuando(e.creado))}</td><td class="nombre">${esc(e.nombre)}${quienEntrego(e) ? `<small>Entregó ${esc(quienEntrego(e))}</small>` : ""}</td><td class="zona">${esc(e.zona)}</td>${cantidadesFila(e)}
+    : tabla(["Hora", "Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(e => `<tr><td class="hora">${porEnviar.has(e.id) ? "Enviando…" : esc(cuando(e.creado))}</td><td class="nombre">${esc(e.nombre)}${pieEntrega(e) ? `<small>${esc(pieEntrega(e))}</small>` : ""}</td><td class="zona">${esc(e.zona)}</td>${cantidadesFila(e)}
       <td class="accion"><button type="button" data-entrega="${esc(e.id)}" aria-label="Corregir la entrega de ${esc(e.nombre)}">Corregir</button></td></tr>`));
 }
 const ESTADOS = { "": ["Todas", () => true], faltan: ["Faltan", p => !p.listo], parcial: ["Parcial", p => p.recibidas.length > 0 && !p.listo], listos: ["Completo", p => p.listo] };
