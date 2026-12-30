@@ -13,12 +13,12 @@ h2:focus{outline:0}
 .ico{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .logo{display:block;height:46px;width:88px;fill:currentColor}
 
-body:not([data-pantalla=app]) .menu,body:not([data-pantalla=app]) main,body:not([data-pantalla=entrar]) #entrar,body:not([data-pantalla=cargando]) #cargando,body[data-pantalla=entrar] .barra{display:none}
+body:not([data-pantalla=app]) .menu,body:not([data-pantalla=app]) main,body:not([data-pantalla=entrar]) #entrar,body:not([data-pantalla=espera]) #espera,body[data-pantalla=espera] .barra,body:not([data-pantalla=cargando]) #cargando,body[data-pantalla=entrar] .barra{display:none}
 #cargando{padding:72px 24px;text-align:center;color:var(--gris)}
-body[data-pantalla=entrar]{background:var(--rojo);display:grid;align-items:start;justify-items:center;padding:12vh 16px 24px}
-#entrar{width:100%;max-width:380px;display:grid;gap:28px;justify-items:center;color:#fff}
-#entrar .logo{height:92px;width:176px}
-#entrar .tarjeta{width:100%;color:var(--tinta);gap:18px;padding:24px 20px;border:0}
+body:is([data-pantalla=entrar],[data-pantalla=espera]){background:var(--rojo);display:grid;align-items:start;justify-items:center;padding:12vh 16px 24px}
+#entrar,#espera{width:100%;max-width:380px;display:grid;gap:28px;justify-items:center;color:#fff}
+#entrar .logo,#espera .logo{height:92px;width:176px}
+#entrar .tarjeta,#espera .tarjeta{width:100%;color:var(--tinta);gap:18px;padding:24px 20px;border:0}
 
 .barra{position:sticky;top:0;z-index:5;min-height:var(--barra);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:env(safe-area-inset-top) 16px 0;background:var(--rojo);color:#fff}
 .estado{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;background:rgb(0 0 0/.2);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -28,6 +28,9 @@ body[data-pantalla=entrar]{background:var(--rojo);display:grid;align-items:start
 .yo:focus-visible{outline-color:#fff;border-radius:22px}
 .yo b{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:50%;background:#fff;color:var(--rojo-fuerte);font-size:18px}
 .yo span{display:none}
+.yo{position:relative}.yo[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;left:26px;top:-1px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#161a22;color:#fff;font-size:13px;line-height:20px}
+.fila-usuario{display:flex;align-items:center;gap:12px}.fila-usuario .persona{flex:1;min-width:0}
+.aceptar{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--rojo);color:#fff;font-weight:700}.aceptar:disabled{opacity:.5}
 .estado::before{content:"";width:9px;height:9px;flex:none;border-radius:50%;background:#ffd166}
 .estado[data-tono=bien]::before{background:#7df0ab}
 .estado[data-tono=mal]{background:#fff;color:var(--rojo-fuerte)}.estado[data-tono=mal]::before{background:var(--rojo)}
@@ -94,7 +97,6 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 .persona .recibida .ico{width:20px;height:20px;stroke-width:2.500}
 .persona>.ico{color:var(--borde);width:20px;height:20px}
 .persona[data-nueva]>.ico{color:var(--rojo);width:24px;height:24px}
-.fijo{padding:10px 0;min-height:64px;font-weight:700}.fijo small{display:block;color:var(--gris);font-size:14px;font-weight:400}
 .vacio{padding:12px 0;color:var(--gris)}
 .vacio .boton{margin-top:14px}
 
@@ -162,8 +164,6 @@ dialog h2{font-size:22px;overflow-wrap:anywhere;min-width:0}
 .perfiles input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--rojo)}
 .perfiles small{display:block;color:var(--gris);font-size:14px;font-weight:400}
 #cuenta .nota{margin-top:-10px}
-#acceso-texto{padding:14px;border-radius:10px;background:var(--suave);white-space:pre-wrap;overflow-wrap:anywhere;font-weight:600;user-select:all;-webkit-user-select:all}
-
 #revision{display:grid;gap:12px}#revision:empty{display:none}
 .avisos{padding:10px 14px 10px 32px;border-radius:10px;background:#fff4d9;color:#5c4100}
 .prevista{max-height:216px;overflow:auto;list-style:none;padding:0 12px;border:1px solid var(--linea);border-radius:10px;font-size:15px}

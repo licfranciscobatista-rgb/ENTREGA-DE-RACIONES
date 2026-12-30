@@ -45,19 +45,30 @@
 <form id="entrar">
   <svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg>
   <div class="tarjeta">
-    <h1>Registro de entrega</h1>
+    <h1 id="entrar-titulo">Registro de entrega</h1>
+    <p class="nota" id="entrar-nota" hidden></p>
     <div class="campo">
-      <label for="usuario">Usuario</label>
-      <input class="entrada" id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label for="usuario">Tu nombre</label>
+      <input class="entrada" id="usuario" maxlength="60" autocomplete="username" autocapitalize="words" spellcheck="false" required>
     </div>
     <div class="campo">
-      <label for="clave">Clave</label>
+      <label for="clave" id="clave-etiqueta">Tu clave</label>
       <input class="entrada" id="clave" type="password" autocomplete="current-password" required>
       <p class="error" id="e-clave" role="alert" hidden></p>
     </div>
-    <button class="boton">Entrar</button>
+    <button class="boton" id="entrar-boton">Entrar</button>
+    <button class="claro" id="entrar-cambio" type="button" data-cambio>Crear mi usuario</button>
   </div>
 </form>
+
+<section id="espera">
+  <svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg>
+  <div class="tarjeta">
+    <h1 id="espera-titulo"></h1>
+    <p>Falta que el encargado te acepte. Deja esta página abierta: entra sola cuando lo haga.</p>
+    <button class="claro" type="button" data-salir>Usar otro usuario</button>
+  </div>
+</section>
 
 <nav class="menu" aria-label="Secciones">
   <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro<span class="ancho"> de entrega</span></span></a>
@@ -135,10 +146,10 @@
   <div class="vista" id="v-usuarios" hidden>
     <section class="tarjeta">
       <h1>Usuarios</h1>
-      <p class="nota">Cada quien entra con su nombre y su clave, y en el historial queda quién hizo cada entrega.</p>
+      <p class="nota">Mándales el enlace: cada quien crea su usuario y su clave, y aquí tú lo aceptas.</p>
       <ul class="gente" id="usuarios-lista"></ul>
       <p class="nota" id="usuarios-nota" role="status"></p>
-      <button class="boton" type="button" data-usuario="">Agregar usuario</button>
+      <button class="boton" type="button" data-mandar>Mandar el enlace</button>
     </section>
   </div>
 </main>
@@ -202,7 +213,7 @@
       <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
     </div>
     <p class="nota" id="cuenta-perfil"></p>
-    <button class="claro" type="button" id="ir-usuarios" data-ir="usuarios"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg>Usuarios</button>
+    <button class="claro" type="button" id="ir-usuarios" data-ir="usuarios"><svg class="ico" aria-hidden="true"><use href="#i-cuenta"/></svg><span id="cuenta-esperan">Usuarios</span></button>
     <button class="claro rojo" type="button" data-salir>Salir</button>
     <p class="error" id="e-salir" role="alert" hidden></p>
   </form>
@@ -222,7 +233,7 @@
       <fieldset class="perfiles">
         <legend>¿Qué puede hacer?</legend>
         <label><input type="radio" name="perfil" value="entrega"><span>Entregar<small>Solo ve el Registro.</small></span></label>
-        <label><input type="radio" name="perfil" value="encargado"><span>Encargado<small>Ve todo y crea usuarios.</small></span></label>
+        <label><input type="radio" name="perfil" value="encargado"><span>Encargado<small>Ve todo y acepta usuarios.</small></span></label>
       </fieldset>
       <div class="campo">
         <label for="u-clave" id="u-clave-etiqueta"></label>
@@ -232,11 +243,6 @@
       <p class="error" id="e-usuario" role="alert" hidden></p>
       <button class="boton" id="guardar-usuario"></button>
       <div class="edicion" id="usuario-edicion"></div>
-    </div>
-    <div class="campos" id="acceso" hidden>
-      <p class="nota">Mándale esto. La clave no se vuelve a ver; si se le olvida, le pones otra.</p>
-      <p id="acceso-texto"></p>
-      <button class="boton" type="button" data-mandar></button>
     </div>
   </form>
 </dialog>

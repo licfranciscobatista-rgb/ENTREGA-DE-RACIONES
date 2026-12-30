@@ -6,7 +6,7 @@ const PRODUCTOS = {
   fundas: { nombre: "Fundas", uno: "funda" },
   bonos: { nombre: "Bonos", uno: "bono" },
 };
-const PERFILES = { entrega: "Entregar: solo ve el Registro", encargado: "Encargado: ve todo y crea usuarios" };
+const PERFILES = { entrega: "Entregar: solo ve el Registro", encargado: "Encargado: ve todo y acepta usuarios" };
 const OTRA_ZONA = "__otra__";
 const TOPE_FILAS = 200;
 const TOPE_OPCIONES = 6; // en Registro salen pocas: la lista completa solo se ve en Personas
@@ -91,7 +91,7 @@ async function pedir(ruta, cuerpo) {
   const r = await fetch(`${ruta}?desde=${servidor.hasta}`, { ...(cuerpo && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) }), signal: AbortSignal.timeout?.(25000) });
   const d = await r.json();
   if (mio !== turno) throw Object.assign(new Error("Cambió el usuario"), { vieja: true });
-  if (!r.ok) throw Object.assign(new Error(d.error), { codigo: r.status });
+  if (!r.ok) throw Object.assign(new Error(d.error), { codigo: r.status, espera: d.espera, primero: d.primero });
   return d;
 }
 const guardarCola = () => { try { localStorage.setItem("cola", JSON.stringify(cola)); } catch { /* sin memoria local */ } };
@@ -102,6 +102,7 @@ function recibir(d) {
   if ((antes && antes.perfil !== yo.perfil) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
   const primera = !cargado, nuevas = TABLAS.some(t => d[t].length);
   for (const tabla of TABLAS) for (const { quitada, ...x } of d[tabla]) quitada ? servidor[tabla].delete(x.id) : servidor[tabla].set(x.id, x);
+  if (d.esperan !== esperan) ponerEsperan(d.esperan);
   servidor.hasta = d.hasta; cargado = true; mostrar("app");
   return primera || nuevas;
 }
@@ -115,7 +116,7 @@ async function sincronizar() {
       let nuevo;
       try { nuevo = await pedir(ruta, ruta === "/api/entrega" ? { ...cuerpo, hace: (Date.now() - Date.parse(cuerpo.creado)) / 1000 } : cuerpo); }
       catch (e) {
-        if (!(e.codigo >= 400 && e.codigo < 500) || e.codigo === 401 || e.codigo === 429) throw e;
+        if (e.espera || !(e.codigo >= 400 && e.codigo < 500) || e.codigo === 401 || e.codigo === 429) throw e;
         avisar(`No se guardó: ${e.message}`, { malo: true });
       }
       cola.shift(); guardarCola();
@@ -124,7 +125,8 @@ async function sincronizar() {
     }
     conectado = true;
   } catch (e) {
-    if (e.codigo === 401) olvidar();
+    if (e.codigo === 401) { olvidar(); if (e.primero) modoEntrar(true, true); }
+    else if (e.espera) { $("#espera-titulo").textContent = `Listo, ${e.espera}`; mostrar("espera"); }
     else if (!e.vieja) { conectado = false; if (!cargado) $("#cargando").textContent = e.codigo === 503 && e.message ? e.message : "Sin conexión. Intentando de nuevo…"; }
   } finally { trabajando = false; pintarEstado(); }
 }
@@ -438,6 +440,24 @@ $("#forma-lista").addEventListener("submit", e => {
 
 /* ---------- Usuarios: quién entró, crear, cambiar y salir ---------- */
 
+let esperan = 0; // cuántos se registraron y falta aceptar
+function ponerEsperan(n) {
+  if (n > esperan) avisar(cuenta(n, "persona espera que la aceptes", "personas esperan que las aceptes"));
+  esperan = n;
+  $("#yo").dataset.n = n || "";
+  $("#cuenta-esperan").textContent = n ? `Usuarios · ${num(n)} por aceptar` : "Usuarios";
+  if (seccion === "usuarios") cargarUsuarios();
+}
+let creando = false;
+function modoEntrar(crear, primero = false) {
+  creando = crear;
+  $("#entrar-titulo").textContent = crear ? "Crea tu usuario" : "Registro de entrega";
+  $("#entrar-nota").textContent = primero ? "Eres la primera persona: quedas como encargado y ves todo. La clave lleva 6 caracteres o más." : "Escoge una clave que recuerdes, de 6 caracteres o más.";
+  $("#entrar-nota").hidden = !crear;
+  $("#clave-etiqueta").textContent = crear ? "Inventa tu clave" : "Tu clave"; $("#clave").autocomplete = crear ? "new-password" : "current-password";
+  $("#entrar-boton").textContent = crear ? "Crear mi usuario" : "Entrar"; $("#entrar-cambio").textContent = crear ? "Ya tengo usuario" : "Crear mi usuario";
+  $("#e-clave").hidden = true;
+}
 let usuarios = null, avisoUsuarios = "", fichaUsuario = null;
 function ponerCuenta() {
   document.body.dataset.perfil = yo.perfil;
@@ -451,13 +471,14 @@ function ponerCuenta() {
 function olvidar() {
   turno++; yo = usuarios = ultima = elegida = null; servidor = vacio(); cargado = false; conectado = null;
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  esperan = 0; $("#yo").dataset.n = ""; $("#cuenta-esperan").textContent = "Usuarios"; modoEntrar(false);
   document.querySelectorAll("main input").forEach(i => { i.value = ""; });
   mostrar("entrar");
 }
 async function salir() {
   const e = $("#e-salir");
   e.hidden = true;
-  if (cola.length) e.textContent = `Falta enviar ${cuenta(cola.length, "cambio", "cambios")}. Espera a tener señal y vuelve a tocar Salir.`;
+  if (cola.length && yo) e.textContent = `Falta enviar ${cuenta(cola.length, "cambio", "cambios")}. Espera a tener señal y vuelve a tocar Salir.`;
   else try { await pedir("/api/salir", {}); return olvidar(); } catch { e.textContent = "Sin conexión. Intenta otra vez."; }
   e.hidden = false;
 }
@@ -473,22 +494,20 @@ async function cargarUsuarios() {
 function pintarUsuarios() {
   $("#usuarios-nota").textContent = avisoUsuarios || (usuarios ? "" : "Cargando…");
   $("#usuarios-nota").hidden = !$("#usuarios-nota").textContent;
-  $("#usuarios-lista").innerHTML = !usuarios ? "" : `<li class="fijo">Administrador<small>Entra con el usuario «admin»</small></li>`
-    + usuarios.map(u => `<li><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${u.perfil === "encargado" ? "Encargado" : "Solo entrega"} · ${cuenta(u.entregas, "entrega", "entregas")}</small></span>${icono("ir")}</button></li>`).join("");
+  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Encargado" : "Solo entrega"} · ${cuenta(u.entregas, "entrega", "entregas")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
 }
 function abrirUsuario(u) {
-  fichaUsuario = u || { id: crypto.randomUUID() };
-  $("#usuario-titulo").textContent = u ? u.nombre : "Agregar usuario";
-  $("#u-nombre").value = u?.nombre || ""; $("#u-clave").value = "";
-  $(`[name=perfil][value="${u?.perfil || "entrega"}"]`).checked = true;
-  $("#u-clave-etiqueta").textContent = u ? "Clave nueva" : "Clave";
-  $("#u-clave-nota").textContent = u ? "Déjala vacía para que siga la misma." : "6 caracteres o más.";
-  $("#guardar-usuario").textContent = u ? "Guardar" : "Crear usuario";
-  $("#usuario-edicion").innerHTML = u && u.id !== yo.id ? `<button class="claro rojo" type="button" data-quitar-usuario>Quitar usuario</button>` : "";
+  fichaUsuario = u;
+  $("#usuario-titulo").textContent = $("#u-nombre").value = u.nombre; $("#u-clave").value = "";
+  $(`[name=perfil][value="${u.perfil}"]`).checked = true;
+  $("#u-clave-etiqueta").textContent = "Clave nueva, si la olvidó";
+  $("#u-clave-nota").textContent = "Déjala vacía para que siga la misma.";
+  $("#guardar-usuario").textContent = "Guardar";
+  $("#usuario-edicion").innerHTML = u.id !== yo.id ? `<button class="claro rojo" type="button" data-quitar-usuario>Quitar usuario</button>` : "";
   $("#usuario-edicion").hidden = !$("#usuario-edicion").innerHTML;
-  $("#e-usuario").hidden = true; $("#usuario-datos").hidden = false; $("#acceso").hidden = true;
+  $("#e-usuario").hidden = true;
   $("#ficha-usuario").showModal();
-  (u ? $("#usuario-titulo") : $("#u-nombre")).focus({ preventScroll: true });
+  $("#usuario-titulo").focus({ preventScroll: true });
 }
 // Los usuarios no esperan en cola como las entregas: se guardan al momento o se avisa.
 async function mandarUsuario(ruta, cuerpo) {
@@ -505,19 +524,20 @@ async function mandarUsuario(ruta, cuerpo) {
 $("#forma-usuario").addEventListener("submit", async e => {
   e.preventDefault();
   const nombre = limpio($("#u-nombre").value), clave = $("#u-clave").value.trim(), perfil = $("[name=perfil]:checked").value;
-  if ($("#usuario-datos").hidden || !await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave })) return;
-  if (!clave) { $("#ficha-usuario").close(); return avisar(`Guardado: ${nombre}`); }
-  $("#usuario-titulo").textContent = `Acceso de ${nombre}`;
-  $("#acceso-texto").textContent = `Registro de entrega\n${location.origin}\nUsuario: ${nombre}\nClave: ${clave}`;
-  $("[data-mandar]").textContent = porCompartir() ? "Mandar acceso" : "Copiar acceso";
-  $("#u-clave").value = ""; $("#usuario-datos").hidden = true; $("#acceso").hidden = false;
-  $("[data-mandar]").focus();
+  if (!await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave })) return;
+  $("#ficha-usuario").close(); avisar(`Guardado: ${nombre}`);
 });
 const porCompartir = () => Boolean(navigator.share) && matchMedia("(pointer:coarse)").matches; // en el teléfono abre WhatsApp y los demás
-async function mandarAcceso(boton) {
-  const text = $("#acceso-texto").textContent;
-  try { if (porCompartir()) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); boton.textContent = "Copiado"; } }
-  catch (e) { if (e.name !== "AbortError") boton.textContent = "No se pudo. Copia el texto de arriba"; }
+async function mandarEnlace() {
+  const text = `Registro de entrega: entra aquí y crea tu usuario\n${location.origin}`;
+  try { if (porCompartir()) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); avisar("Enlace copiado. Pégalo en WhatsApp."); } }
+  catch (e) { if (e.name !== "AbortError") avisar(`Mándales esto: ${location.origin}`); }
+}
+async function aceptarUsuario(boton, id) {
+  boton.disabled = true;
+  const u = usuarios.find(x => x.id === id);
+  try { ({ usuarios } = await pedir("/api/aceptar-usuario", { id })); esperan = Math.max(0, esperan - 1); ponerEsperan(esperan); pintar(); avisar(`${u.nombre} ya puede entrar`); }
+  catch (e) { if (e.codigo === 401) return olvidar(); boton.disabled = false; if (!e.vieja) avisar(e.codigo ? e.message : "Sin conexión. Intenta otra vez.", { malo: true }); }
 }
 async function quitarUsuario(boton) {
   if (!boton.dataset.seguro) { boton.dataset.seguro = Date.now(); boton.textContent = "Sí, quitarlo"; return; }
@@ -546,9 +566,11 @@ document.addEventListener("click", e => {
   else if ("cuenta" in d) { $("#e-salir").hidden = true; $("#cuenta").showModal(); $("#cuenta-nombre").focus(); }
   else if (d.ir) { $("#cuenta").close(); location.hash = d.ir; }
   else if ("salir" in d) salir();
-  else if ("usuario" in d) abrirUsuario(usuarios?.find(u => u.id === d.usuario));
+  else if ("cambio" in d) { modoEntrar(!creando); $("#usuario").focus(); }
+  else if (d.aceptar) aceptarUsuario(b, d.aceptar);
+  else if (d.usuario) { const u = usuarios?.find(x => x.id === d.usuario); if (u) abrirUsuario(u); }
   else if ("quitarUsuario" in d) quitarUsuario(b);
-  else if ("mandar" in d) mandarAcceso(b);
+  else if ("mandar" in d) mandarEnlace();
   else if ("pegar" in d) { revisarLista(); $("#pegar").showModal(); $("#texto-lista").focus(); }
 });
 for (const id of ["#buscar", "#buscar-lista"]) $(id).addEventListener("input", pintar);
@@ -581,8 +603,12 @@ $("#exportar").addEventListener("click", () => {
 $("#entrar").addEventListener("submit", async e => {
   e.preventDefault();
   $("#e-clave").hidden = true;
-  try { await pedir("/api/entrar", { usuario: $("#usuario").value, clave: $("#clave").value }); turno++; $("#clave").value = ""; $("#cargando").textContent = "Cargando…"; mostrar("cargando"); sincronizar(); }
+  const usuario = $("#usuario").value, clave = $("#clave").value, boton = $("#entrar-boton");
+  if (boton.disabled) return;
+  boton.disabled = true;
+  try { await (creando ? pedir("/api/registrar", { id: crypto.randomUUID(), nombre: usuario, clave }) : pedir("/api/entrar", { usuario, clave })); turno++; $("#clave").value = ""; $("#cargando").textContent = "Cargando…"; mostrar("cargando"); sincronizar(); }
   catch (x) { $("#e-clave").textContent = x.codigo ? x.message : "Sin conexión. Intenta otra vez."; $("#e-clave").hidden = false; }
+  finally { boton.disabled = false; }
 });
 
 irASeccion();
