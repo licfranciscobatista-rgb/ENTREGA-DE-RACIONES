@@ -17,7 +17,7 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 
 ## Cómo funciona
 
-- **Registro**: solo para recolectar. Se escribe el nombre, sale lo que hay que entregarle y se confirma. No muestra la lista, las zonas ni el inventario.
+- **Registro**: solo para recolectar, en tres pasos: se elige la zona, se escribe el nombre (solo sale gente de esa zona) y se confirma qué se entrega y cuánto, ya puesto con lo que le toca. No muestra la lista ni el inventario.
 - **Historial**: las entregas hechas, para buscar, corregir o quitar.
 - **Personas**: la lista con lo que le toca a cada una y su zona. Se pega una sola vez.
   Cada persona tiene su repartidor: quien entra con ese nombre solo ve esa lista, y el administrador puede cambiarle la lista en Usuarios.

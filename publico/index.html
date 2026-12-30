@@ -82,9 +82,27 @@
 <main>
   <div class="vista" id="v-registro">
     <section class="tarjeta" id="busqueda">
-      <h1><label for="quien">¿A quién le entregas?</label></h1>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="quien" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" placeholder="Nombre o teléfono"></div>
+      <h1>Registro de entrega</h1>
+      <div class="campo" id="elige-zona">
+        <h2 class="rotulo" id="rotulo-zona"><b>1</b>Zona</h2>
+        <div class="chips" id="chips-zona" role="group" aria-labelledby="rotulo-zona"></div>
+      </div>
+      <div class="campo">
+        <label class="rotulo" for="quien"><b>2</b>Nombre</label>
+        <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="quien" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" placeholder="Nombre o teléfono"></div>
+      </div>
       <div class="nota" id="busqueda-nota" role="status"></div>
+      <form id="dar" novalidate hidden>
+        <div><h2 id="dar-nombre"></h2><p class="nota" id="dar-datos"></p></div>
+        <div class="recibio" id="dar-recibio"></div>
+        <div class="campos" id="dar-que">
+          <div><h2 class="rotulo"><b>3</b>¿Qué se le entrega?</h2><p class="nota" id="dar-toca"></p></div>
+          <div class="productos" id="dar-productos"></div>
+          <p class="error" id="e-dar" role="alert" hidden>Pon al menos una cantidad.</p>
+          <button class="boton">Confirmar entrega</button>
+        </div>
+        <button class="claro" type="button" id="dar-mas" data-mas>Darle algo más</button>
+      </form>
       <ul class="gente" id="gente-lista"></ul>
     </section>
   </div>

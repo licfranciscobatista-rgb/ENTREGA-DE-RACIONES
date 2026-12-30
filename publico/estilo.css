@@ -62,7 +62,7 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 .buscador{position:relative}
 .buscador .ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--gris);pointer-events:none}
 .buscador .entrada{padding-left:48px}
-#busqueda{gap:12px}
+#busqueda{gap:16px}
 #quien{height:56px;font-size:18px}
 
 .boton{width:100%;min-height:52px;border:0;border-radius:10px;background:var(--rojo);color:#fff;font-size:17px;font-weight:700}
@@ -83,9 +83,16 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 .gente{list-style:none;padding:0}.gente:empty,#busqueda-nota:empty{display:none}
 .gente>li+li{border-top:1px solid var(--linea)}
 .gente>.tambien{padding:12px 0 4px}
-.elegida{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-bottom:16px}
-.elegida h2{font-size:22px;overflow-wrap:anywhere}
-.elegida a{color:var(--rojo-fuerte);font-weight:600;display:inline-block;padding:4px 0}
+.rotulo{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;letter-spacing:0}
+.rotulo b{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--rojo);color:#fff;font-size:14px}
+#chips-zona{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+#chips-zona button{min-height:52px;border-radius:10px;font-size:16px;overflow-wrap:anywhere}
+.entrada:disabled{background:var(--suave);border-color:var(--linea);opacity:1}
+#dar{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px;border-top:1px solid var(--linea);scroll-margin:80px 0 calc(84px + env(safe-area-inset-bottom))}
+#dar-nombre{font-size:22px;overflow-wrap:anywhere}
+#dar-datos a{color:var(--rojo-fuerte);font-weight:600;display:inline-block;padding:4px 0}
+#dar-toca{margin-top:4px;font-size:16px}
+#dar+.gente:not(:empty){border-top:1px solid var(--linea)}
 .hecho{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 12px;border-radius:12px;background:var(--verde-claro);color:var(--verde);font-size:16px;font-weight:600}
 .hecho span{flex:1;min-width:0;overflow-wrap:anywhere}
 .persona{width:calc(100% + 16px);margin:0 -8px;padding:10px 8px;min-height:64px;display:flex;align-items:center;gap:10px;border:0;border-radius:10px;background:none;text-align:left}
@@ -139,9 +146,6 @@ dialog .cabeza{align-items:center}
 dialog h2{font-size:22px;overflow-wrap:anywhere;min-width:0}
 .cerrar{width:44px;height:44px;margin:-6px -8px -6px 0;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:none}
 #ficha-detalle{margin-top:-10px;font-size:16px}
-.dale{display:flex;gap:10px;list-style:none;padding:0}
-.dale li{flex:1;min-width:0;padding:10px 6px 12px;border-radius:12px;background:var(--rojo-claro);text-align:center;font-size:17px;font-weight:600}
-.dale strong{display:block;font-size:48px;line-height:1.05;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .recibio{padding:12px 14px;border-radius:12px;background:var(--verde-claro)}
 .recibio p{display:flex;align-items:center;gap:6px;color:var(--verde);font-weight:700}
 .recibio div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:6px;font-weight:600}
