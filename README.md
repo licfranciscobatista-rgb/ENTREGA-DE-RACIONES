@@ -20,6 +20,7 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 - **Registro**: solo para recolectar. Se escribe el nombre, sale lo que hay que entregarle y se confirma. No muestra la lista, las zonas ni el inventario.
 - **Historial**: las entregas hechas, para buscar, corregir o quitar.
 - **Personas**: la lista con lo que le toca a cada una y su zona. Se pega una sola vez.
+  Cada persona tiene su repartidor: quien entra con ese nombre solo ve esa lista, y el encargado puede cambiarle la lista en Usuarios.
 - **Inventario**: se pone cuánto hay de cada cosa y cada entrega lo va restando. Avisa si no alcanza para quienes faltan.
 - **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de encargado y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Encargado». Cada entrega guarda quién la hizo.
 - **Reportes**: el informe final en Excel y en PDF, con el inventario, el reparto por zona, quién recibió y quién falta.

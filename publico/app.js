@@ -37,7 +37,8 @@ let cargado = false, conectado = null, trabajando = false;
 let yo = null, turno = 0; // yo: quién entró; turno cambia al entrar o salir, para no mezclar respuestas de otro usuario
 let seccion = "registro", zonas = null, modo = null, abiertaA = 0;
 let elegida = null, ultima = null, notaPuesta; // elegida: la que se tocó entre varias que coinciden; ultima: la última entrega hecha aquí
-const filtro = { estado: "", historial: "" };
+const filtro = { estado: "", historial: "", reparte: "" };
+const SIN_ZONA = "Sin zona", SIN_REPARTIDOR = "Sin repartidor";
 
 /* ---------- Datos: lo que dice el servidor más lo que falta por enviar ---------- */
 
@@ -60,7 +61,12 @@ function vista() {
   const entro = sumar([...inventario.values()]), salio = sumar(todas);
   return { gente, entregas: todas, contado: inventario.size > 0, entro, salio, queda: porTipo(t => entro[t] - salio[t]) };
 }
-function agruparPorZona({ gente, entregas }) {
+function agruparPorZona({ gente, entregas }, campo = "zona") {
+  // Lo entregado cuenta para el repartidor de la persona, aunque lo haya entregado otro.
+  if (campo === "reparte") {
+    const suyo = new Map(gente.map(p => [p.id, p.reparte]));
+    gente = gente.map(p => ({ ...p, zona: p.reparte || SIN_REPARTIDOR })); entregas = entregas.map(e => ({ ...e, zona: suyo.get(e.persona_id) || SIN_REPARTIDOR }));
+  }
   const grupos = new Map();
   const de = zona => {
     const clave = igualar(zona);
@@ -99,7 +105,7 @@ function encolar(ruta, cuerpo) { cola.push({ ruta, cuerpo }); guardarCola(); pin
 function recibir(d) {
   const antes = yo; yo = d.yo;
   if (!antes || antes.id !== yo.id || antes.nombre !== yo.nombre || antes.perfil !== yo.perfil) ponerCuenta();
-  if ((antes && antes.perfil !== yo.perfil) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
+  if ((antes && (antes.perfil !== yo.perfil || antes.lista !== yo.lista)) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
   const primera = !cargado, nuevas = TABLAS.some(t => d[t].length);
   for (const tabla of TABLAS) for (const { quitada, ...x } of d[tabla]) quitada ? servidor[tabla].delete(x.id) : servidor[tabla].set(x.id, x);
   if (d.esperan !== esperan) ponerEsperan(d.esperan);
@@ -165,6 +171,8 @@ function pintar() {
   if (!cargado) return;
   const datos = vista(), grupos = agruparPorZona(datos);
   pintarZonas(grupos.map(g => g.zona));
+  const quienes = repartidoresDe(datos.gente).map(r => `<option value="${esc(r)}"></option>`).join("");
+  if ($("#repartidores").innerHTML !== quienes) $("#repartidores").innerHTML = quienes;
   ({ registro: pintarRegistro, historial: pintarHistorial, lista: pintarLista, inventario: pintarInventario, reportes: pintarReporte, usuarios: pintarUsuarios })[seccion](datos, grupos);
   // Si otro teléfono le entregó mientras la ficha estaba abierta, se ve antes de confirmar.
   if (modo?.tipo !== "entregar") return;
@@ -186,19 +194,19 @@ function pintarFiltro(cual, grupos) {
 const enFiltro = cual => c => !filtro[cual] || igualar(c.zona) === filtro[cual];
 
 // campo: «dado» es lo repartido; «toca» es lo que pide la lista.
-function tablaZonas(grupos, campo) {
+function tablaZonas(grupos, campo, titulo = "Zona") {
   const celdas = c => TIPOS.map(t => `<td>${num(c[t])}</td>`).join("");
   const debajo = g => campo === "toca" ? `<small>${dePersonas(g.gente.length)}</small>`
     : g.gente.length ? `<small>${num(g.listos)} de ${dePersonas(g.gente.length)}</small><i><b style="width:${(100 * g.listos / g.gente.length).toFixed(1)}%"></b></i>`
     : `<small>${cuenta(g.entregas.length, "entrega", "entregas")}</small>`;
-  return `<table class="reparto"><thead><tr><th scope="col">Zona</th>${TIPOS.map(t => `<th scope="col">${PRODUCTOS[t].nombre}</th>`).join("")}</tr></thead>
+  return `<table class="reparto"><thead><tr><th scope="col">${titulo}</th>${TIPOS.map(t => `<th scope="col">${PRODUCTOS[t].nombre}</th>`).join("")}</tr></thead>
     <tbody>${grupos.map(g => `<tr><th scope="row">${esc(g.zona)}${debajo(g)}</th>${celdas(g[campo])}</tr>`).join("")}</tbody>
     ${grupos.length > 1 ? `<tfoot><tr><th scope="row">Total</th>${celdas(porTipo(t => grupos.reduce((a, g) => a + g[campo][t], 0)))}</tr></tfoot>` : ""}</table>`;
 }
-const lineaPersona = p => [esc(p.zona), esc(p.nota), ...p.telefono.split(" / ").filter(Boolean).map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`)].filter(Boolean).join(" · ");
+const lineaPersona = p => [esc(p.zona), p.reparte && `Reparte ${esc(p.reparte)}`, esc(p.nota), ...p.telefono.split(" / ").filter(Boolean).map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`)].filter(Boolean).join(" · ");
 function filaPersona(p) {
   const cantidades = detalle(p.falta);
-  return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${esc([p.zona, p.nota].filter(Boolean).join(" · "))}</small></span>${p.listo ? `<span class="recibida">${icono("listo")}Ya recibió</span>` : `<span class="toca">${(cantidades.length ? cantidades : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>`}${icono("ir")}</button></li>`;
+  return `<li><button type="button" class="persona" data-persona="${esc(p.id)}"><span>${esc(p.nombre)}<small>${esc([p.zona, p.reparte, p.nota].filter(Boolean).join(" · "))}</small></span>${p.listo ? `<span class="recibida">${icono("listo")}Ya recibió</span>` : `<span class="toca">${(cantidades.length ? cantidades : ["Sin cantidad"]).map(x => `<span>${x}</span>`).join("")}</span>`}${icono("ir")}</button></li>`;
 }
 const puedeCorregir = e => yo.perfil === "encargado" || e.usuario_id === yo.id;
 // Lo que hay que darle a la persona, con el botón para confirmar.
@@ -238,15 +246,18 @@ function pintarHistorial({ entregas }, grupos) {
       <td class="accion"><button type="button" data-entrega="${esc(e.id)}" aria-label="Corregir la entrega de ${esc(e.nombre)}">Corregir</button></td></tr>`));
 }
 const ESTADOS = { "": ["Todas", () => true], faltan: ["Faltan", p => !p.listo], listos: ["Ya recibieron", p => p.listo] };
-function pintarLista({ gente }, grupos) {
+function pintarLista({ gente, entregas }, grupos) {
+  const repartidores = agruparPorZona({ gente, entregas: [] }, "reparte");
+  pintarFiltro("reparte", repartidores);
+  if (filtro.reparte) gente = gente.filter(p => igualar(p.reparte || SIN_REPARTIDOR) === filtro.reparte);
   const conGente = grupos.filter(g => g.gente.length), escrito = limpio($("#buscar-lista").value);
-  const halladas = (escrito ? buscarGente(gente, escrito, p => `${textoPersona(p)} ${p.zona}`).map(x => x.p) : gente).filter(ESTADOS[filtro.estado][1]);
+  const halladas = (escrito ? buscarGente(gente, escrito, p => `${textoPersona(p)} ${p.zona} ${p.reparte || ""}`).map(x => x.p) : gente).filter(ESTADOS[filtro.estado][1]);
   $("#lista-zonas").innerHTML = conGente.length ? tablaZonas(conGente, "toca") : `<p class="vacio">Todavía no hay personas. Pega la lista con los nombres y las cantidades.</p>`;
-  $("#personas").hidden = !gente.length;
+  $("#personas").hidden = !conGente.length;
   $("#chips-estado").innerHTML = Object.entries(ESTADOS).map(([clave, [texto, va]]) => chip("estado", clave, `${texto} (${num(gente.filter(va).length)})`)).join("");
   $("#lista-nota").textContent = cuantas(halladas.length, "persona", "personas");
   $("#lista-personas").innerHTML = !halladas.length ? `<p class="vacio">${escrito ? "Nadie coincide con esa búsqueda." : filtro.estado === "faltan" ? "Todas las personas ya recibieron lo suyo." : "Todavía nadie ha recibido."}</p>`
-    : tabla(["Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(p => `<tr><td class="nombre">${esc(p.nombre)}${p.nota || p.telefono ? `<small>${esc([p.nota, p.telefono].filter(Boolean).join(" · "))}</small>` : ""}${p.recibidas.length ? `<small class="ya">${p.listo ? "Ya recibió" : "Ya recibió una parte"}</small>` : ""}</td><td class="zona">${esc(p.zona)}</td>${cantidadesFila(p)}
+    : tabla(["Nombre", "Zona"], halladas.slice(0, TOPE_FILAS).map(p => `<tr><td class="nombre">${esc(p.nombre)}${p.nota || p.telefono ? `<small>${esc([p.nota, p.telefono].filter(Boolean).join(" · "))}</small>` : ""}${p.recibidas.length ? `<small class="ya">${p.listo ? "Ya recibió" : "Ya recibió una parte"}</small>` : ""}</td><td class="zona">${esc([p.zona, p.reparte].filter(Boolean).join(" · "))}</td>${cantidadesFila(p)}
       <td class="accion"><button type="button" data-cambiar="${esc(p.id)}" aria-label="Cambiar a ${esc(p.nombre)}">Cambiar</button></td></tr>`));
 }
 // Lo que queda de cada cosa y si alcanza para quienes faltan por recibir.
@@ -259,7 +270,11 @@ function pintarInventario({ gente, contado, entro, salio, queda }) {
     ? `<ul class="queda">${TIPOS.map(t => `<li><div><h2>${PRODUCTOS[t].nombre}</h2><p class="nota">Tenías ${num(entro[t])} · ${salio[t] === 1 ? "salió" : "salieron"} ${num(salio[t])}</p></div><p class="numero"><strong>${num(Math.max(0, queda[t]))}</strong>${queda[t] === 1 ? "queda" : "quedan"}</p>${alcance(t)}</li>`).join("")}</ul>`
     : `<p class="vacio">Pon cuánto tienes de cada cosa. Con cada entrega, la app te va diciendo cuánto queda.<button class="boton" type="button" data-inventario="conteo">Poner mi inventario</button></p>`;
 }
-function pintarReporte({ gente, entregas }, grupos) {
+const porRepartidor = datos => datos.gente.some(p => p.reparte) ? agruparPorZona(datos, "reparte") : [];
+function pintarReporte(datos, grupos) {
+  const { gente, entregas } = datos, repartidores = porRepartidor(datos);
+  $("#reparte-titulo").hidden = !repartidores.length;
+  $("#reporte-reparte").innerHTML = repartidores.length ? tablaZonas(repartidores, "dado", "Repartidor") : "";
   $("#exportar").disabled = $("#imprimir").disabled = !grupos.length;
   $("#reporte-nota").textContent = cuenta(entregas.length, "entrega", "entregas") + (gente.length ? ` · ${num(gente.filter(p => p.listo).length)} de ${dePersonas(gente.length)} ya recibieron` : "");
   $("#reporte").innerHTML = grupos.length ? tablaZonas(grupos, "dado") : `<p class="vacio">Cuando registres entregas, aquí verás cuánto se llevó cada zona.</p>`;
@@ -271,7 +286,7 @@ function armarInforme() {
   $("#informe-fecha").textContent = new Date().toLocaleString("es-DO", { dateStyle: "long", timeStyle: "short" });
   $("#informe").innerHTML = parte("Inventario", [""], datos.contado ? [[["Había"], datos.entro], [["Se entregó"], datos.salio], [["Queda"], datos.queda]] : [])
     + parte("Quién recibió", ["Nombre", "Zona", "Hora", "Entregó"], grupos.flatMap(g => [...g.entregas].reverse().map(e => [[e.nombre, g.zona, cuando(e.creado), e.usuario], e])))
-    + parte("Quién falta por recibir", ["Nombre", "Zona", "Teléfono"], grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [[p.nota ? `${p.nombre} (${p.nota})` : p.nombre, g.zona, p.telefono], p.falta])));
+    + parte("Quién falta por recibir", ["Nombre", "Zona", "Repartidor", "Teléfono"], grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [[p.nota ? `${p.nombre} (${p.nota})` : p.nombre, g.zona, p.reparte || "", p.telefono], p.falta])));
 }
 
 /* ---------- Ficha: entregar, corregir o cambiar la lista ---------- */
@@ -295,6 +310,8 @@ $("#productos").addEventListener("input", e => { $("#e-cantidad").hidden = true;
 $("#productos").addEventListener("focusin", e => { if (e.target.matches("input")) e.target.select(); });
 $("#productos").addEventListener("focusout", e => { if (e.target.matches("input")) ponerCantidad(e.target, Number(e.target.value)); });
 
+const repartidoresDe = gente => [...new Map(gente.filter(p => p.reparte).map(p => [igualar(p.reparte), p.reparte])).values()].sort((x, y) => x.localeCompare(y, "es"));
+const buscarRepartidor = t => repartidoresDe(vista().gente).find(r => igualar(r) === igualar(t)) || limpio(t);
 function pintarZonas(nuevas) {
   if (zonas && zonas.join("\n") === nuevas.join("\n")) return;
   const s = $("#zona"), antes = s.value;
@@ -317,7 +334,7 @@ function leerZona() {
 }
 function error(campo, hay) {
   $("#e-" + campo).hidden = !hay;
-  for (const c of { nombre: ["#nombre"], zona: ["#zona", "#zona-nueva"], "zona-lista": ["#zona-lista"] }[campo] || []) hay ? $(c).setAttribute("aria-invalid", "true") : $(c).removeAttribute("aria-invalid");
+  for (const c of { nombre: ["#nombre"], zona: ["#zona", "#zona-nueva"] }[campo] || []) hay ? $(c).setAttribute("aria-invalid", "true") : $(c).removeAttribute("aria-invalid");
 }
 $("#zona").addEventListener("change", () => { verZonaNueva(); error("zona", false); if (!$("#zona-nueva").hidden) $("#zona-nueva").focus(); });
 $("#nombre").addEventListener("input", () => error("nombre", false));
@@ -338,7 +355,7 @@ function abrir(nuevo) {
   if (escribe) {
     const zona = (entrega || persona)?.zona || (zonas.length === 1 ? zonas[0] : "");
     $("#nombre").value = (entrega || persona || modo).nombre || "";
-    $("#telefono").value = persona?.telefono || ""; $("#nota").value = persona?.nota || "";
+    $("#reparte").value = persona?.reparte || ""; $("#telefono").value = persona?.telefono || ""; $("#nota").value = persona?.nota || "";
     $("#zona").value = buscarZona(zona) || ""; $("#zona-nueva").value = "";
     verZonaNueva();
   }
@@ -370,7 +387,7 @@ $("#forma").addEventListener("submit", e => {
   const dicho = `${nombre}: ${juntar(detalle(cantidades))}`;
   if (tipo === "persona") {
     const orden = persona?.orden ?? vista().gente.reduce((a, p) => Math.max(a, p.orden), 0) + 1;
-    encolar("/api/personas", { personas: [{ id: persona?.id || crypto.randomUUID(), orden, nombre, zona, nota: limpio($("#nota").value), telefono: limpio($("#telefono").value), ...cantidades }] });
+    encolar("/api/personas", { personas: [{ id: persona?.id || crypto.randomUUID(), orden, nombre, zona, reparte: buscarRepartidor($("#reparte").value), nota: limpio($("#nota").value), telefono: limpio($("#telefono").value), ...cantidades }] });
     avisar(`En la lista, ${dicho}`);
   } else if (tipo === "corregir") {
     encolar("/api/corregir", { id: entrega.id, nombre, zona, ...cantidades });
@@ -410,7 +427,6 @@ function revisarLista() {
   const { personas, avisos } = leida, varias = zonasLeidas() > 1, unica = personas.find(p => p.zona)?.zona;
   if (!varias && unica) $("#zona-lista").value = unica;
   $("#campo-zona-lista").hidden = !personas.length || (varias && personas.every(p => p.zona));
-  error("zona-lista", false);
   $("#revision").innerHTML = (personas.length ? `<p><strong>${dePersonas(personas.length)}:</strong> ${juntar(detalle(sumar(personas))) || "sin cantidades"}</p>` : "")
     + (avisos.length ? `<ul class="avisos">${avisos.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : "")
     + (personas.length ? `<ul class="prevista" tabindex="0" aria-label="Personas leídas">${personas.slice(0, TOPE_FILAS).map(p => `<li><span>${esc(p.nombre)}<small>${esc([varias && p.zona, p.nota, p.telefono].filter(Boolean).join(" · "))}</small></span><b>${juntar(detalle(p)) || "Sin cantidad"}</b></li>`).join("")}</ul>` : "");
@@ -418,22 +434,20 @@ function revisarLista() {
   $("#guardar-lista").textContent = personas.length ? `Guardar ${dePersonas(personas.length)}` : "Guardar";
 }
 $("#texto-lista").addEventListener("input", revisarLista);
-$("#zona-lista").addEventListener("input", () => error("zona-lista", false));
 $("#forma-lista").addEventListener("submit", e => {
   e.preventDefault();
   if (!leida.personas.length) return;
-  const escrita = limpio($("#zona-lista").value), varias = zonasLeidas() > 1;
-  const personas = leida.personas.map(p => { const zona = (varias && p.zona) || escrita; return { ...p, zona: buscarZona(zona) || zona }; });
-  if (personas.some(p => !p.zona)) { error("zona-lista", true); return $("#zona-lista").focus(); }
-  // Quien ya estaba (mismo nombre y zona) se actualiza en vez de repetirse.
-  const { gente } = vista(), previas = new Map(), clave = p => `${igualar(p.nombre)}|${igualar(p.zona)}`;
+  const escrita = limpio($("#zona-lista").value) || SIN_ZONA, reparte = buscarRepartidor($("#reparte-lista").value), varias = zonasLeidas() > 1;
+  const personas = leida.personas.map(p => { const zona = (varias && p.zona) || escrita; return { ...p, reparte, zona: buscarZona(zona) || zona }; });
+  // Quien ya estaba (mismo nombre, zona y repartidor) se actualiza en vez de repetirse.
+  const { gente } = vista(), previas = new Map(), clave = p => `${igualar(p.nombre)}|${igualar(p.zona)}|${igualar(p.reparte || "")}`;
   for (const p of gente) previas.set(clave(p), [...(previas.get(clave(p)) || []), p]);
   let orden = gente.reduce((a, p) => Math.max(a, p.orden), 0);
   const lista = personas.map(p => {
     const antes = previas.get(clave(p))?.shift();
     return { ...p, id: antes?.id || crypto.randomUUID(), orden: antes?.orden ?? ++orden, nota: p.nota || antes?.nota || "", telefono: p.telefono || antes?.telefono || "" };
   });
-  $("#pegar").close(); $("#texto-lista").value = $("#zona-lista").value = ""; revisarLista();
+  $("#pegar").close(); $("#texto-lista").value = $("#zona-lista").value = $("#reparte-lista").value = ""; revisarLista();
   encolar("/api/personas", { personas: lista });
   avisar(`Lista guardada: ${dePersonas(lista.length)}`);
 });
@@ -494,12 +508,16 @@ async function cargarUsuarios() {
 function pintarUsuarios() {
   $("#usuarios-nota").textContent = avisoUsuarios || (usuarios ? "" : "Cargando…");
   $("#usuarios-nota").hidden = !$("#usuarios-nota").textContent;
-  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Encargado" : "Solo entrega"} · ${cuenta(u.entregas, "entrega", "entregas")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
+  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Encargado" : u.lista ? `Lista de ${esc(u.lista)}` : "Ve todas las listas"} · ${cuenta(u.entregas, "entrega", "entregas")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
 }
 function abrirUsuario(u) {
   fichaUsuario = u;
   $("#usuario-titulo").textContent = $("#u-nombre").value = u.nombre; $("#u-clave").value = "";
   $(`[name=perfil][value="${u.perfil}"]`).checked = true;
+  const listas = repartidoresDe(vista().gente);
+  if (u.lista && !listas.some(r => igualar(r) === igualar(u.lista))) listas.push(u.lista);
+  $("#u-lista").innerHTML = `<option value="">Todas</option>${listas.map(r => `<option value="${esc(r)}"${igualar(r) === igualar(u.lista) ? " selected" : ""}>${esc(r)}</option>`).join("")}`;
+  verLista();
   $("#u-clave-etiqueta").textContent = "Clave nueva, si la olvidó";
   $("#u-clave-nota").textContent = "Déjala vacía para que siga la misma.";
   $("#guardar-usuario").textContent = "Guardar";
@@ -509,6 +527,8 @@ function abrirUsuario(u) {
   $("#ficha-usuario").showModal();
   $("#usuario-titulo").focus({ preventScroll: true });
 }
+const verLista = () => { $("#campo-lista").hidden = $("[name=perfil]:checked").value === "encargado"; };
+document.querySelectorAll("[name=perfil]").forEach(r => r.addEventListener("change", verLista));
 // Los usuarios no esperan en cola como las entregas: se guardan al momento o se avisa.
 async function mandarUsuario(ruta, cuerpo) {
   const boton = $("#guardar-usuario"), e = $("#e-usuario");
@@ -524,7 +544,7 @@ async function mandarUsuario(ruta, cuerpo) {
 $("#forma-usuario").addEventListener("submit", async e => {
   e.preventDefault();
   const nombre = limpio($("#u-nombre").value), clave = $("#u-clave").value.trim(), perfil = $("[name=perfil]:checked").value;
-  if (!await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave })) return;
+  if (!await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave, lista: $("#u-lista").value })) return;
   $("#ficha-usuario").close(); avisar(`Guardado: ${nombre}`);
 });
 const porCompartir = () => Boolean(navigator.share) && matchMedia("(pointer:coarse)").matches; // en el teléfono abre WhatsApp y los demás
@@ -536,7 +556,7 @@ async function mandarEnlace() {
 async function aceptarUsuario(boton, id) {
   boton.disabled = true;
   const u = usuarios.find(x => x.id === id);
-  try { ({ usuarios } = await pedir("/api/aceptar-usuario", { id })); esperan = Math.max(0, esperan - 1); ponerEsperan(esperan); pintar(); avisar(`${u.nombre} ya puede entrar`); }
+  try { ({ usuarios } = await pedir("/api/aceptar-usuario", { id })); esperan = Math.max(0, esperan - 1); ponerEsperan(esperan); pintar(); avisar(`${u.nombre} ya puede entrar y ve ${usuarios.find(x => x.id === id)?.lista ? `la lista de ${usuarios.find(x => x.id === id).lista}` : "todas las listas"}`); }
   catch (e) { if (e.codigo === 401) return olvidar(); boton.disabled = false; if (!e.vieja) avisar(e.codigo ? e.message : "Sin conexión. Intenta otra vez.", { malo: true }); }
 }
 async function quitarUsuario(boton) {
@@ -583,15 +603,16 @@ $("#imprimir").addEventListener("click", () => { armarInforme(); print(); });
 $("#exportar").addEventListener("click", () => {
   // Un nombre que empiece con = + - @ no debe convertirse en fórmula al abrirlo en Excel.
   const celda = v => { if (typeof v === "string") v = v.replace(/^[=+\-@]/, "'$&"); v = String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const datos = vista(), grupos = agruparPorZona(datos), faltan = datos.gente.filter(p => !p.listo), nombres = TIPOS.map(t => PRODUCTOS[t].nombre), valores = c => TIPOS.map(t => c[t]);
+  const datos = vista(), grupos = agruparPorZona(datos), repartidores = porRepartidor(datos), faltan = datos.gente.filter(p => !p.listo), nombres = TIPOS.map(t => PRODUCTOS[t].nombre), valores = c => TIPOS.map(t => c[t]);
   const filas = [
     ["Repartido por zona", "Personas que ya recibieron", "Personas en la lista", ...nombres],
     ...grupos.map(g => [g.zona, g.listos, g.gente.length, ...valores(g.dado)]),
     ["Total", datos.gente.length - faltan.length, datos.gente.length, ...valores(sumar(datos.entregas))],
     ...(datos.contado ? [[], ["Inventario", "", "", ...nombres], ["Había", "", "", ...valores(datos.entro)], ["Se entregó", "", "", ...valores(datos.salio)], ["Queda", "", "", ...valores(datos.queda)]] : []),
+    ...(repartidores.length ? [[], ["Repartido por repartidor", "Personas que ya recibieron", "Personas en la lista", ...nombres], ...repartidores.map(g => [g.zona, g.listos, g.gente.length, ...valores(g.dado)])] : []),
     [], ["Entregas"], ["Zona", "Nombre", "Fecha", ...nombres, "Hora", "Entregó"],
     ...grupos.flatMap(g => [...g.entregas].reverse().map(e => { const f = new Date(e.creado); return [g.zona, e.nombre, f.toLocaleDateString("en-CA"), ...valores(e), f.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), e.usuario]; })),
-    ...(faltan.length ? [[], ["Faltan por recibir"], ["Zona", "Nombre", "Teléfono", ...nombres], ...grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [g.zona, p.nombre, p.telefono, ...valores(p.falta)]))] : []),
+    ...(faltan.length ? [[], ["Faltan por recibir"], ["Zona", "Nombre", "Teléfono", ...nombres, "Repartidor"], ...grupos.flatMap(g => g.gente.filter(p => !p.listo).map(p => [g.zona, p.nombre, p.telefono, ...valores(p.falta), p.reparte || ""]))] : []),
   ];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + filas.map(f => f.map(celda).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));

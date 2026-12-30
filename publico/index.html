@@ -110,7 +110,8 @@
     </section>
     <section class="tarjeta" id="personas">
       <h2><label for="buscar-lista">Personas en la lista</label></h2>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o teléfono"></div>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona, teléfono o repartidor"></div>
+      <div class="chips" id="chips-reparte" role="group" aria-label="Filtrar por repartidor"></div>
       <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por entrega"></div>
       <p class="nota" id="lista-nota" role="status"></p>
       <div class="lista" id="lista-personas"></div>
@@ -134,6 +135,8 @@
       <div><h1>Informe de entregas</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
       <h2>Repartido por zona</h2>
       <div id="reporte"></div>
+      <h2 id="reparte-titulo">Repartido por repartidor</h2>
+      <div id="reporte-reparte"></div>
       <div class="impreso" id="informe"></div>
       <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: inventario, reparto por zona, quién recibió y quién falta.</p>
       <div class="acciones">
@@ -175,6 +178,7 @@
       </div>
     </div>
     <div class="campos" id="extras">
+      <div class="campo"><label for="reparte">Repartidor</label><input class="entrada" id="reparte" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Quién se lo lleva"></div>
       <div class="campo"><label for="telefono">Teléfono (si lo tienes)</label><input class="entrada" id="telefono" type="tel" maxlength="60" autocomplete="off"></div>
       <div class="campo"><label for="nota">Nota para reconocerla</label><input class="entrada" id="nota" maxlength="160" autocomplete="off" placeholder="Ej. sobrina de Ana"></div>
     </div>
@@ -196,10 +200,13 @@
       <textarea class="entrada" id="texto-lista" rows="7" autocomplete="off" spellcheck="false" placeholder="Zona Este&#10;Juan Pérez — 5 fundas — 1 bono&#10;Ana Díaz — 2 sacos"></textarea>
       <p class="nota">También puedes copiarla desde Excel, con su fila de títulos.</p>
     </div>
+    <div class="campo">
+      <label for="reparte-lista">¿Quién reparte esta lista?</label>
+      <input class="entrada" id="reparte-lista" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro">
+    </div>
     <div class="campo" id="campo-zona-lista">
-      <label for="zona-lista">Zona de estas personas</label>
-      <input class="entrada" id="zona-lista" maxlength="80" autocomplete="off" autocapitalize="words" aria-describedby="e-zona-lista">
-      <p class="error" id="e-zona-lista" hidden>Pon de qué zona son.</p>
+      <label for="zona-lista">Zona de estas personas (si la sabes)</label>
+      <input class="entrada" id="zona-lista" maxlength="80" autocomplete="off" autocapitalize="words">
     </div>
     <div id="revision" role="status"></div>
     <button class="boton" id="guardar-lista" disabled>Guardar</button>
@@ -235,6 +242,10 @@
         <label><input type="radio" name="perfil" value="entrega"><span>Entregar<small>Solo ve el Registro.</small></span></label>
         <label><input type="radio" name="perfil" value="encargado"><span>Encargado<small>Ve todo y acepta usuarios.</small></span></label>
       </fieldset>
+      <div class="campo" id="campo-lista">
+        <label for="u-lista">¿Qué lista reparte?</label>
+        <select class="entrada" id="u-lista"></select>
+      </div>
       <div class="campo">
         <label for="u-clave" id="u-clave-etiqueta"></label>
         <input class="entrada" id="u-clave" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="u-clave-nota e-usuario">
@@ -247,6 +258,7 @@
   </form>
 </dialog>
 
+<datalist id="repartidores"></datalist>
 <div id="aviso" role="status"></div>
 </body>
 </html>

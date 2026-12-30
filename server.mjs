@@ -62,6 +62,8 @@ await pool.query(`
     creado timestamptz NOT NULL DEFAULT now(),
     quitado timestamptz
   );
+  ALTER TABLE personas ADD COLUMN IF NOT EXISTS reparte text NOT NULL DEFAULT ''; -- a quién le toca llevarle lo suyo
+  ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lista text NOT NULL DEFAULT ''; -- el «reparte» que ve quien entrega; vacío: todas
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS aceptado boolean NOT NULL DEFAULT true; -- quien se registra espera a que un encargado lo acepte
   CREATE TABLE IF NOT EXISTS ajustes (nombre text PRIMARY KEY, valor text NOT NULL);
   INSERT INTO ajustes VALUES ('sello', '${randomBytes(32).toString("hex")}') ON CONFLICT DO NOTHING; -- con esto se firman las sesiones
@@ -79,19 +81,22 @@ const SELLO = (await pool.query("SELECT valor FROM ajustes WHERE nombre='sello'"
 const SQL_ESTADO = `SELECT
   greatest((SELECT coalesce(max(cambio), 0) FROM personas), (SELECT coalesce(max(cambio), 0) FROM entregas), (SELECT coalesce(max(cambio), 0) FROM inventario))::int AS hasta,
   (SELECT coalesce(json_agg(x), '[]') FROM (
-    SELECT id, nombre, nota, telefono, zona, ${COLUMNAS}, orden, quitada IS NOT NULL AS quitada
-    FROM personas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS personas,
+    SELECT id, nombre, nota, telefono, zona, reparte, ${COLUMNAS}, orden, false AS quitada FROM personas WHERE cambio > $1::bigint AND quitada IS NULL AND ($2='' OR lower(reparte)=lower($2))
+    ) x) AS personas,
+  -- quitadas o que pasaron a otro repartidor: solo se manda el id para que salgan del teléfono
+  (SELECT coalesce(json_agg(json_build_object('id', id, 'quitada', true)), '[]') FROM personas WHERE $1::bigint > 0 AND cambio > $1::bigint AND NOT (quitada IS NULL AND ($2='' OR lower(reparte)=lower($2)))) AS fuera,
   (SELECT coalesce(json_agg(x), '[]') FROM (
     SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, usuario_id, usuario, quitada IS NOT NULL AS quitada
     FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas,
   (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, ${COLUMNAS} FROM inventario WHERE cambio > $1::bigint) x) AS inventario,
   (SELECT count(*) FROM usuarios WHERE quitado IS NULL AND NOT aceptado)::int AS esperan`;
 async function estado(desde, yo) {
-  const datos = (await pool.query(SQL_ESTADO, [desde])).rows[0];
+  const { fuera, ...datos } = (await pool.query(SQL_ESTADO, [desde, yo.perfil === "encargado" ? "" : yo.lista])).rows[0];
+  datos.personas.push(...fuera);
   if (yo.perfil !== "encargado") { datos.inventario = []; datos.esperan = 0; }
   return { ...datos, yo };
 }
-const verUsuarios = async () => ({ usuarios: (await pool.query(`SELECT id, nombre, perfil, aceptado, (SELECT count(*) FROM entregas WHERE usuario_id=u.id AND quitada IS NULL)::int AS entregas
+const verUsuarios = async () => ({ usuarios: (await pool.query(`SELECT id, nombre, perfil, lista, aceptado, (SELECT count(*) FROM entregas WHERE usuario_id=u.id AND quitada IS NULL)::int AS entregas
   FROM usuarios u WHERE quitado IS NULL ORDER BY aceptado, entrada`)).rows });
 
 // Los cambios se guardan de uno en uno: así su número sigue el orden real y ningún teléfono se salta uno.
@@ -127,13 +132,14 @@ function valoresEntrega(d) {
   return [d.id, nombre, zona, ...cantidades];
 }
 function valoresPersona(d) {
-  const { nombre, zona, cantidades } = comunes(d), nota = limpiar(d.nota), telefono = limpiar(d.telefono), orden = d.orden ?? 0;
+  const { nombre, zona, cantidades } = comunes(d), nota = limpiar(d.nota), telefono = limpiar(d.telefono), reparte = limpiar(d.reparte), orden = d.orden ?? 0;
+  exigir(reparte.length <= 80, "El nombre del repartidor es demasiado largo");
   exigir(nota.length <= 160 && telefono.length <= 60, `La nota o el teléfono de ${nombre} es demasiado largo`);
   exigir(Number.isInteger(orden) && orden >= 0 && orden <= 1e9, "Orden no válido");
-  return { id: d.id.toLowerCase(), nombre, nota, telefono, zona, ...Object.fromEntries(PRODUCTOS.map((p, i) => [p, cantidades[i]])), orden };
+  return { id: d.id.toLowerCase(), nombre, nota, telefono, zona, reparte, ...Object.fromEntries(PRODUCTOS.map((p, i) => [p, cantidades[i]])), orden };
 }
 
-const CAMPOS = ["nombre", "nota", "telefono", "zona", ...PRODUCTOS, "orden"];
+const CAMPOS = ["nombre", "nota", "telefono", "zona", "reparte", ...PRODUCTOS, "orden"];
 // Quien solo entrega puede corregir o quitar lo suyo, no lo de otros.
 async function exigirSuya(c, d, yo) {
   if (yo.perfil === "encargado") return;
@@ -145,6 +151,7 @@ const quitar = tabla => async (c, d, yo) => {
   if (tabla === "entregas") await exigirSuya(c, d, yo);
   return c.query(`UPDATE ${tabla} SET quitada=now(), cambio=nextval('cambios') WHERE id=$1 AND quitada IS NULL`, [d.id]);
 };
+const parecido = t => t.replace(/y/g, "i").replace(/m$/, "n").replace(/(.)\1+/g, "$1");
 const acciones = {
   // El id lo pone el teléfono: si reintenta por mala señal, la entrega no se duplica.
   "/api/entrega": (c, d, yo) => {
@@ -168,7 +175,7 @@ const acciones = {
     exigir(new Set(filas.map(p => p.id)).size === filas.length, "Hay personas repetidas en el envío");
     return c.query(`INSERT INTO personas (id, ${CAMPOS.join(", ")}, cambio)
       SELECT id, ${CAMPOS.join(", ")}, nextval('cambios') FROM json_to_recordset($1::json)
-        AS x(id uuid, nombre text, nota text, telefono text, zona text, ${PRODUCTOS.map(p => p + " int").join(", ")}, orden int)
+        AS x(id uuid, nombre text, nota text, telefono text, zona text, reparte text, ${PRODUCTOS.map(p => p + " int").join(", ")}, orden int)
       ON CONFLICT (id) DO UPDATE SET ${CAMPOS.map(k => `${k}=excluded.${k}`).join(", ")}, cambio=excluded.cambio
       WHERE personas.quitada IS NULL AND (${CAMPOS.map(k => "personas." + k).join(", ")}) IS DISTINCT FROM (${CAMPOS.map(k => "excluded." + k).join(", ")})`, [JSON.stringify(filas)]);
   },
@@ -188,9 +195,15 @@ const acciones = {
     const sal = randomBytes(16).toString("hex");
     return c.query("INSERT INTO usuarios (id, nombre, entrada, perfil, sal, clave, aceptado) VALUES ($1,$2,$3,$4,$5,$6,$7)", [d.id, nombre, entrada, primero ? "encargado" : "entrega", sal, await cifrar(clave, sal), primero]);
   },
-  "/api/aceptar-usuario": (c, d) => {
+  // «parecido» iguala las formas de escribir un mismo nombre: Alysson y Alison, Joaquim y Joaquín.
+  // Si su nombre es el de un repartidor de la lista, queda viendo solo lo suyo; el encargado puede cambiarlo.
+  "/api/aceptar-usuario": async (c, d) => {
     exigir(esUuid(d.id), "Registro no válido");
-    return c.query("UPDATE usuarios SET aceptado=true WHERE id=$1 AND quitado IS NULL", [d.id]);
+    const u = (await c.query("SELECT entrada FROM usuarios WHERE id=$1 AND NOT aceptado AND quitado IS NULL", [d.id])).rows[0];
+    if (!u) return;
+    const listas = (await c.query("SELECT DISTINCT ON (lower(reparte)) reparte FROM personas WHERE quitada IS NULL AND reparte<>''")).rows.map(x => x.reparte);
+    const suyas = listas.filter(x => comoEntra(x).split(/[^\p{L}\d]+/u).map(parecido).includes(parecido(u.entrada.split(" ")[0])));
+    await c.query("UPDATE usuarios SET aceptado=true, lista=$2 WHERE id=$1", [d.id, suyas.length === 1 ? suyas[0] : ""]);
   },
   // Cambia el nombre, el perfil o la clave; sin clave escrita, conserva la que tenía.
   "/api/usuario": async (c, d) => {
@@ -198,8 +211,8 @@ const acciones = {
     exigir(PERFILES.includes(d.perfil), "Elige qué puede hacer");
     exigir(!clave || (clave.length >= 6 && clave.length <= 100), "La clave debe tener 6 caracteres o más");
     const sal = clave && randomBytes(16).toString("hex");
-    await c.query(`UPDATE usuarios SET nombre=$2, entrada=$3, perfil=$4, sal=CASE WHEN $6='' THEN sal ELSE $5 END, clave=CASE WHEN $6='' THEN clave ELSE $6 END, version=version + ($6<>'')::int
-      WHERE id=$1 AND quitado IS NULL`, [d.id, nombre, entrada, d.perfil, sal, clave && await cifrar(clave, sal)]);
+    await c.query(`UPDATE usuarios SET nombre=$2, entrada=$3, perfil=$4, lista=$7, sal=CASE WHEN $6='' THEN sal ELSE $5 END, clave=CASE WHEN $6='' THEN clave ELSE $6 END, version=version + ($6<>'')::int
+      WHERE id=$1 AND quitado IS NULL`, [d.id, nombre, entrada, d.perfil, sal, clave && await cifrar(clave, sal), limpiar(d.lista).slice(0, 80)]);
     exigir(await hayEncargado(c), "Tiene que quedar al menos un encargado");
   },
   "/api/quitar-usuario": async (c, d) => {
@@ -233,7 +246,7 @@ function sesionDe({ id, version }) {
 async function quienEs(req) {
   const [, dato, id, version, vence, firma] = /(?:^|;\s*)sesion=(([0-9a-f-]{36})\.(\d{1,9})\.(\d{1,15}))\.([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || "") || [];
   if (!firma || !iguales(firma, firmar("sesion:" + dato)) || Number(vence) < Date.now()) return null;
-  return (await pool.query("SELECT id, nombre, perfil, aceptado FROM usuarios WHERE id=$1 AND version=$2 AND quitado IS NULL", [id, Number(version)])).rows[0] || null;
+  return (await pool.query("SELECT id, nombre, perfil, lista, aceptado FROM usuarios WHERE id=$1 AND version=$2 AND quitado IS NULL", [id, Number(version)])).rows[0] || null;
 }
 const intentos = new Map();
 const deDonde = req => req.headers["cf-connecting-ip"] || req.socket.remoteAddress;

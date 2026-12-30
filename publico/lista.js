@@ -8,6 +8,9 @@ const ROTULO = /(^|[^\p{L}])(?:tel[eé]fonos?|tel|celular|cel|whatsapp|contacto)
 const SEPARADOR = /\s*[—–|;,\t]\s*|\s+-+\s+/;
 const MARCA = /^(?:\d{1,4}\s*[.)]\s*(?=\D)|\d{1,4}\s*[-–—]\s+(?=\p{L})|[-•·▪]\s+)/u;
 
+const REVISAR = /\[\s*revisar\s*\]/gi; // marca de lo que no se leyó bien en la hoja: pasa a la nota
+const DUDA = { nombre: "nombre", telefono: "teléfono", zona: "zona", nota: "nota" };
+
 const limpiar = t => t.replace(/\s+/g, " ").trim();
 const sinAdornos = t => t.replace(/[*_`]+/g, "");
 const tipoDe = palabra => ({ s: "sacos", f: "fundas", b: "bonos" })[palabra[0].toLowerCase()];
@@ -57,7 +60,8 @@ export function leerLista(texto) {
     desde = personas.length; totales = null;
   };
 
-  for (const cruda of String(texto).split(/\r?\n/)) {
+  for (const original of String(texto).split(/\r?\n/)) {
+    const cruda = original.replace(REVISAR, ""), dudosa = cruda !== original;
     const linea = limpiar(sinAdornos(cruda));
     if (!/[\p{L}\d]/u.test(linea)) continue; // vacía o raya de una tabla
     const enTabla = /[\t|]/.test(cruda), { cantidades, resto, hay } = sacarCantidades(linea);
@@ -71,11 +75,15 @@ export function leerLista(texto) {
     }
 
     if (enTabla) {
-      const celdas = (cruda.includes("\t") ? cruda : cruda.trim().replace(/^\||\|$/g, "")).split(/[\t|]/).map(c => limpiar(sinAdornos(c)));
+      const partir = t => (t.includes("\t") ? t : t.trim().replace(/^\||\|$/g, "")).split(/[\t|]/), celdas = partir(cruda).map(c => limpiar(sinAdornos(c)));
       if (!/\d/.test(linea) && celdas.some(c => campoDe(c) === "nombre")) { cerrarTotales(); columnas = celdas.map(campoDe); continue; }
       if (columnas) {
         const p = {};
         columnas.forEach((campo, i) => { const v = celdas[i] || ""; if (campo) p[campo] = TIPOS.includes(campo) ? Number(v.replace(/[.,](?=\d{3}(?!\d))/g, "").match(/\d+/)?.[0] || 0) : v; });
+        if (dudosa) {
+          const enOriginal = partir(original), dudas = columnas.filter((campo, i) => campo && /\[\s*revisar/i.test(enOriginal[i] || "")).map(campo => DUDA[campo] || campo);
+          p.nota = [p.nota, `Revisar ${dudas.join(", ")}`].filter(Boolean).join(" · ");
+        }
         if (celdas.some(c => /^total/i.test(c))) { totales = Object.fromEntries(TIPOS.filter(t => columnas.includes(t)).map(t => [t, p[t]])); cerrarTotales(); }
         else if (p.nombre) { if (p.zona) zona = p.zona; agregar(p); }
         else if (p.zona && TIPOS.every(t => !p[t])) zona = p.zona;
@@ -102,7 +110,7 @@ export function leerLista(texto) {
     else if (!suyo.hay && !telefonos.length && !conMarca) avisos.push(`No usé esta línea: «${linea.slice(0, 80)}».`);
     else {
       for (const n of notas) if (/^\d/.test(n)) avisos.push(`No entendí «${n}» en ${nombre}.`);
-      agregar({ nombre, nota: notas.join(" · "), telefono: telefonos.join(" / "), ...suyo.cantidades });
+      agregar({ nombre, nota: [...notas, dudosa && "Revisar"].filter(Boolean).join(" · "), telefono: telefonos.join(" / "), ...suyo.cantidades });
     }
   }
   cerrarTotales();
