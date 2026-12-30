@@ -8,7 +8,7 @@ import pg from "pg";
 const { DATABASE_URL, PORT = 3000 } = process.env;
 if (!DATABASE_URL) throw new Error("Falta DATABASE_URL");
 const pulir = t => typeof t === "string" ? t.normalize("NFC").trim() : "";
-const PERFILES = ["entrega", "encargado"]; // «entrega» solo registra; «encargado» ve y cambia todo
+const PERFILES = ["entrega", "encargado"]; // «entrega» solo registra; «encargado» es el administrador: ve y cambia todo
 const PRODUCTOS = ["sacos", "fundas", "bonos"];
 const COLUMNAS = PRODUCTOS.join(", ");
 const TOPE_PERSONAS = 10000;
@@ -144,7 +144,7 @@ const CAMPOS = ["nombre", "nota", "telefono", "zona", "reparte", ...PRODUCTOS, "
 async function exigirSuya(c, d, yo) {
   if (yo.perfil === "encargado") return;
   const ajena = await c.query("SELECT 1 FROM entregas WHERE id=$1 AND usuario_id IS DISTINCT FROM $2", [d.id, yo.id]);
-  exigir(!ajena.rowCount, "Esa entrega la hizo otra persona. Pídele al encargado que la corrija.");
+  exigir(!ajena.rowCount, "Esa entrega la hizo otra persona. Pídele al administrador que la corrija.");
 }
 const quitar = tabla => async (c, d, yo) => {
   exigir(esUuid(d.id), "Registro no válido");
@@ -191,7 +191,7 @@ const acciones = {
     const { nombre, entrada, clave } = await datosUsuario(c, d);
     exigir(clave.length >= 6 && clave.length <= 100, "La clave debe tener 6 caracteres o más");
     const primero = !await hayEncargado(c);
-    exigir(primero || (await c.query("SELECT 1 FROM usuarios WHERE quitado IS NULL AND NOT aceptado")).rowCount < 200, "Hay demasiadas personas esperando. Avísale al encargado.");
+    exigir(primero || (await c.query("SELECT 1 FROM usuarios WHERE quitado IS NULL AND NOT aceptado")).rowCount < 200, "Hay demasiadas personas esperando. Avísale al administrador.");
     const sal = randomBytes(16).toString("hex");
     return c.query("INSERT INTO usuarios (id, nombre, entrada, perfil, sal, clave, aceptado) VALUES ($1,$2,$3,$4,$5,$6,$7)", [d.id, nombre, entrada, primero ? "encargado" : "entrega", sal, await cifrar(clave, sal), primero]);
   },
@@ -213,12 +213,12 @@ const acciones = {
     const sal = clave && randomBytes(16).toString("hex");
     await c.query(`UPDATE usuarios SET nombre=$2, entrada=$3, perfil=$4, lista=$7, sal=CASE WHEN $6='' THEN sal ELSE $5 END, clave=CASE WHEN $6='' THEN clave ELSE $6 END, version=version + ($6<>'')::int
       WHERE id=$1 AND quitado IS NULL`, [d.id, nombre, entrada, d.perfil, sal, clave && await cifrar(clave, sal), limpiar(d.lista).slice(0, 80)]);
-    exigir(await hayEncargado(c), "Tiene que quedar al menos un encargado");
+    exigir(await hayEncargado(c), "Tiene que quedar al menos un administrador");
   },
   "/api/quitar-usuario": async (c, d) => {
     exigir(esUuid(d.id), "Registro no válido");
     await c.query("UPDATE usuarios SET quitado=now() WHERE id=$1 AND quitado IS NULL", [d.id]);
-    exigir(await hayEncargado(c), "Tiene que quedar al menos un encargado");
+    exigir(await hayEncargado(c), "Tiene que quedar al menos un administrador");
   },
 };
 async function hayEncargado(c) { return (await c.query("SELECT 1 FROM usuarios WHERE perfil='encargado' AND aceptado AND quitado IS NULL LIMIT 1")).rowCount > 0; }
@@ -315,7 +315,7 @@ const servidor = http.createServer(async (req, res) => {
     }
     const yo = await quienEs(req);
     if (!yo) return json(401, { error: "Entra con tu usuario y tu clave.", primero: !await hayEncargado(pool) });
-    if (!yo.aceptado) return json(403, { error: "Falta que el encargado te acepte.", espera: yo.nombre });
+    if (!yo.aceptado) return json(403, { error: "Falta que el administrador te acepte.", espera: yo.nombre });
     const encargado = yo.perfil === "encargado", pedido = Number(new URLSearchParams(consulta).get("desde")), desde = Number.isSafeInteger(pedido) && pedido > 0 ? pedido : 0;
     if (req.method === "GET" && ruta === "/api/estado") return json(200, await estado(desde, yo));
     if (req.method === "GET" && ruta === "/api/usuarios" && encargado) return json(200, await verUsuarios());

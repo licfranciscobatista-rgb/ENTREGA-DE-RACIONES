@@ -6,7 +6,7 @@ const PRODUCTOS = {
   fundas: { nombre: "Fundas", uno: "funda" },
   bonos: { nombre: "Bonos", uno: "bono" },
 };
-const PERFILES = { entrega: "Entregar: solo ve el Registro", encargado: "Encargado: ve todo y acepta usuarios" };
+const PERFILES = { entrega: "Entregar: solo ve el Registro", encargado: "Administrador: ve todo y acepta usuarios" };
 const OTRA_ZONA = "__otra__";
 const TOPE_FILAS = 200;
 const TOPE_OPCIONES = 6; // en Registro salen pocas: la lista completa solo se ve en Personas
@@ -231,7 +231,7 @@ function pintarRegistro({ gente, entregas }) {
   $("#gente-lista").innerHTML = escrito.length > 1
     ? (sola ? tarjetaPersona(sola) : "") + (sola && otras.length ? `<li class="nota tambien">También coinciden:</li>` : "") + otras.slice(0, TOPE_OPCIONES).map(filaPersona).join("")
       + `<li><button type="button" class="persona" data-nueva>${icono("mas")}<span>Registrar a «${esc(escrito)}»<small>Si no está en la lista</small></span></button></li>`
-    : !escrito && !gente.length ? yo.perfil === "entrega" ? `<li class="vacio">Todavía no hay lista. El encargado la pone en Personas.</li>` : `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>` : "";
+    : !escrito && !gente.length ? yo.perfil === "entrega" ? `<li class="vacio">Todavía no hay lista. El administrador la pone en Personas.</li>` : `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>` : "";
 }
 
 const cantidadesFila = c => TIPOS.map(t => `<td class="n" data-n="${Number(c[t])}" data-p="${palabraDe(t, c[t])}">${num(c[t])}</td>`).join("");
@@ -466,7 +466,7 @@ let creando = false;
 function modoEntrar(crear, primero = false) {
   creando = crear;
   $("#entrar-titulo").textContent = crear ? "Crea tu usuario" : "Registro de entrega";
-  $("#entrar-nota").textContent = primero ? "Eres la primera persona: quedas como encargado y ves todo. La clave lleva 6 caracteres o más." : "Escoge una clave que recuerdes, de 6 caracteres o más.";
+  $("#entrar-nota").textContent = primero ? "Eres la primera persona: quedas como administrador y ves todo. La clave lleva 6 caracteres o más." : "Escoge una clave que recuerdes, de 6 caracteres o más.";
   $("#entrar-nota").hidden = !crear;
   $("#clave-etiqueta").textContent = crear ? "Inventa tu clave" : "Tu clave"; $("#clave").autocomplete = crear ? "new-password" : "current-password";
   $("#entrar-boton").textContent = crear ? "Crear mi usuario" : "Entrar"; $("#entrar-cambio").textContent = crear ? "Ya tengo usuario" : "Crear mi usuario";
@@ -508,7 +508,7 @@ async function cargarUsuarios() {
 function pintarUsuarios() {
   $("#usuarios-nota").textContent = avisoUsuarios || (usuarios ? "" : "Cargando…");
   $("#usuarios-nota").hidden = !$("#usuarios-nota").textContent;
-  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Encargado" : u.lista ? `Lista de ${esc(u.lista)}` : "Ve todas las listas"} · ${cuenta(u.entregas, "entrega", "entregas")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
+  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Administrador" : u.lista ? `Lista de ${esc(u.lista)}` : "Ve todas las listas"} · ${cuenta(u.entregas, "entrega", "entregas")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
 }
 function abrirUsuario(u) {
   fichaUsuario = u;
