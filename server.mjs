@@ -18,7 +18,9 @@ pool.on("error", error => console.error("Conexión perdida:", error.message));
 
 const cantidadesSql = PRODUCTOS.map(p => `${p} integer NOT NULL DEFAULT 0 CHECK (${p} BETWEEN 0 AND 10000)`).join(", ");
 // personas: la lista con lo que le toca a cada una. entregas: lo que de verdad se dio.
+// inventario: lo que entra; al contar de nuevo, la diferencia. Lo que queda es la suma menos lo entregado.
 await pool.query(`
+  SELECT pg_advisory_xact_lock(7301); -- si arrancan dos servidores a la vez, crean las tablas por turno
   CREATE SEQUENCE IF NOT EXISTS cambios;
   CREATE TABLE IF NOT EXISTS personas (
     id uuid PRIMARY KEY,
@@ -42,19 +44,26 @@ await pool.query(`
     cambio bigint NOT NULL,
     CHECK (${PRODUCTOS.join(" + ")} > 0)
   );
+  CREATE TABLE IF NOT EXISTS inventario (
+    id uuid PRIMARY KEY,
+    ${PRODUCTOS.map(p => `${p} integer NOT NULL DEFAULT 0 CHECK (${p} BETWEEN -100000 AND 100000)`).join(", ")},
+    creado timestamptz NOT NULL DEFAULT now(),
+    cambio bigint NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS personas_cambio ON personas (cambio);
   CREATE INDEX IF NOT EXISTS entregas_cambio ON entregas (cambio);
 `);
 
 // Cada teléfono pide solo lo que cambió después del último número que vio.
 const SQL_ESTADO = `SELECT
-  greatest((SELECT coalesce(max(cambio), 0) FROM personas), (SELECT coalesce(max(cambio), 0) FROM entregas))::int AS hasta,
+  greatest((SELECT coalesce(max(cambio), 0) FROM personas), (SELECT coalesce(max(cambio), 0) FROM entregas), (SELECT coalesce(max(cambio), 0) FROM inventario))::int AS hasta,
   (SELECT coalesce(json_agg(x), '[]') FROM (
     SELECT id, nombre, nota, telefono, zona, ${COLUMNAS}, orden, quitada IS NOT NULL AS quitada
     FROM personas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS personas,
   (SELECT coalesce(json_agg(x), '[]') FROM (
     SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, quitada IS NOT NULL AS quitada
-    FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas`;
+    FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas,
+  (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, ${COLUMNAS} FROM inventario WHERE cambio > $1::bigint) x) AS inventario`;
 const estado = async desde => (await pool.query(SQL_ESTADO, [desde])).rows[0];
 
 // Los cambios se guardan de uno en uno: así su número sigue el orden real y ningún teléfono se salta uno.
@@ -125,6 +134,12 @@ const acciones = {
       WHERE personas.quitada IS NULL AND (${CAMPOS.map(k => "personas." + k).join(", ")}) IS DISTINCT FROM (${CAMPOS.map(k => "excluded." + k).join(", ")})`, [JSON.stringify(filas)]);
   },
   "/api/quitar-persona": quitar("personas"),
+  "/api/inventario": (c, d) => {
+    const cantidades = PRODUCTOS.map(p => d[p] ?? 0);
+    exigir(esUuid(d.id), "Registro no válido");
+    exigir(cantidades.every(n => Number.isInteger(n) && Math.abs(n) <= 100000) && cantidades.some(n => n !== 0), "Hay una cantidad no válida");
+    return c.query(`INSERT INTO inventario (id, ${COLUMNAS}, cambio) VALUES ($1,$2,$3,$4,nextval('cambios')) ON CONFLICT (id) DO NOTHING`, [d.id, ...cantidades]);
+  },
 };
 
 const firmar = texto => createHmac("sha256", CLAVE_ACCESO).update(texto).digest();

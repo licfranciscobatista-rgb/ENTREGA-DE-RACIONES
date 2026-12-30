@@ -26,8 +26,8 @@ body[data-pantalla=entrar]{background:var(--rojo);display:grid;align-items:start
 .estado[data-tono=bien]::before{background:#7df0ab}
 .estado[data-tono=mal]{background:#fff;color:var(--rojo-fuerte)}.estado[data-tono=mal]::before{background:var(--rojo)}
 
-.menu{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
-.menu a{display:grid;justify-items:center;gap:2px;padding:8px 4px 7px;color:var(--gris);font-size:13px;font-weight:600;text-decoration:none}
+.menu{position:fixed;inset:auto 0 0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--linea);padding-bottom:env(safe-area-inset-bottom)}
+.menu a{display:grid;justify-items:center;gap:2px;padding:8px 0 7px;color:var(--gris);font-size:clamp(11px,3.4vw,13px);font-weight:600;text-decoration:none}
 .menu a[aria-current]{color:var(--rojo)}
 .menu a:focus-visible{outline-offset:-3px}
 .ancho{display:none}
@@ -89,7 +89,6 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 .persona[data-nueva]>.ico{color:var(--rojo);width:24px;height:24px}
 .vacio{padding:12px 0;color:var(--gris)}
 .vacio .boton{margin-top:14px}
-#v-registro.buscando #repartido{display:none}
 
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .lista thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -115,6 +114,13 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .reparto i b{display:block;height:100%;border-radius:4px;background:var(--rojo)}
 .reparto tbody:last-child tr:last-child>*{padding-bottom:2px}
 .reparto tfoot>tr>*{border-top:2px solid var(--tinta)}
+
+.queda{display:grid;gap:12px;list-style:none;padding:0}
+.queda li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:center;align-content:start;padding:14px;border-radius:12px;background:var(--suave)}
+.queda .numero{display:grid;justify-items:end;font-size:15px;font-weight:600}
+.queda strong{font-size:38px;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.alcanza,.corto{grid-column:1/-1;display:flex;align-items:center;gap:6px;color:var(--verde);font-size:15px;font-weight:600}.corto{color:var(--rojo-fuerte)}
+.alcanza .ico,.corto .ico{width:20px;height:20px}
 
 dialog{width:calc(100% - 24px);max-width:480px;max-height:90vh;max-height:calc(93dvh - 16px);margin:7vh auto auto;padding:0;border:0;border-radius:16px;overflow:auto;color:inherit;box-shadow:0 20px 60px rgb(20 26 36/.3)}
 dialog::backdrop{background:rgb(20 26 36/.5)}
@@ -179,15 +185,20 @@ dialog h2{font-size:22px;overflow-wrap:anywhere;min-width:0}
   .ancho{display:inline}
   main{grid-area:main;padding:32px;max-width:1160px;width:100%}
   .vista{gap:24px}.tarjeta{padding:24px;gap:18px}
-  #v-registro{grid-template-columns:minmax(0,3fr) minmax(320px,2fr);align-items:start}
-  #repartido,#v-registro.buscando #repartido{display:grid;position:sticky;top:calc(var(--barra) + 32px);max-height:calc(100vh - var(--barra) - 64px);overflow:auto}
+  #v-registro{max-width:680px}.queda{grid-template-columns:repeat(3,minmax(0,1fr))}
   .reparto th,.reparto td{padding:14px 8px}
   #aviso{bottom:28px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .impreso{display:none}
+@page{margin:14mm}
 @media print{
-  .barra,.menu,.acciones,#aviso,dialog,.vista:not(#v-reportes){display:none!important}
-  html,body{background:#fff}body[data-pantalla=app]{display:block}main{padding:0;max-width:none}
-  .tarjeta{border:0;padding:0;box-shadow:none}.impreso{display:inline}.reparto i,.reparto i b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .barra,.menu,.acciones,#aviso,#reporte-trae,dialog,.vista:not(#v-reportes){display:none!important}
+  html,body{background:#fff}body[data-pantalla=app],.vista,.tarjeta{display:block}main{padding:0;max-width:none}
+  .tarjeta{border:0;padding:0;box-shadow:none}
+  .impreso{display:block}.impreso .logo{color:var(--rojo);margin-bottom:12px}
+  h2{margin:22px 0 8px;break-after:avoid}tr{break-inside:avoid}
+  #informe th,#informe td{padding:6px 10px 6px 0;border-top:1px solid var(--linea);text-align:left;font-size:13px}
+  #informe .n{padding-right:0;text-align:right}
+  .reparto i,.reparto i b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }

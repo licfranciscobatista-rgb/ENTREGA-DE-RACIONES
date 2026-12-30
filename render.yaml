@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: control-entrega
+    name: entrega-de-raciones
     runtime: node
     plan: free
     region: ohio
