@@ -6,7 +6,7 @@ const PRODUCTOS = {
   fundas: { nombre: "Fundas", uno: "funda" },
   bonos: { nombre: "Bonos", uno: "bono" },
 };
-const PERFILES = { entrega: "Despachar: solo ve el Registro", encargado: "Administrador: ve todo y acepta usuarios" };
+const PERFILES = { entrega: "Repartidor: ve el Registro de su zona", encargado: "Administrador: ve todo y acepta usuarios" };
 const OTRA_ZONA = "__otra__";
 const TOPE_FILAS = 200;
 
@@ -41,6 +41,7 @@ try { zonaElegida = localStorage.getItem("zona") || ""; } catch { /* sin memoria
 const filtro = { estado: "", lista: "" };
 const abiertos = new Set(); // despachos con su gente a la vista en el historial
 const SIN_ZONA = "Sin zona";
+let repartidores = []; // los que se pueden poner de líder de una zona
 let lideres = new Map(), porSalir = new Set(); // quién lidera cada zona y cuáles están planificadas, sin despachar
 
 /* ---------- Datos: lo que dice el servidor más lo que falta por enviar ---------- */
@@ -117,9 +118,10 @@ function encolar(ruta, cuerpo) { cola.push({ ruta, cuerpo }); guardarCola(); pin
 function recibir(d) {
   const antes = yo; yo = d.yo;
   if (!antes || antes.id !== yo.id || antes.nombre !== yo.nombre || antes.perfil !== yo.perfil) ponerCuenta();
-  if ((antes && (antes.perfil !== yo.perfil || antes.lista !== yo.lista)) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
+  if ((antes && (antes.perfil !== yo.perfil )) || d.hasta < servidor.hasta) { servidor = vacio(); return true; } // cambió la base: en la próxima vuelta se pide completa
   const primera = !cargado, nuevas = TABLAS.some(t => d[t].length);
   for (const tabla of TABLAS) for (const { quitada, ...x } of d[tabla]) quitada ? servidor[tabla].delete(x.id) : servidor[tabla].set(x.id, x);
+  repartidores = d.repartidores || [];
   if (d.esperan !== esperan) ponerEsperan(d.esperan);
   servidor.hasta = d.hasta; cargado = true; mostrar("app");
   return primera || nuevas;
@@ -183,8 +185,6 @@ function pintar() {
   if (!cargado) return;
   const datos = vista(), { grupos } = datos;
   pintarZonas(grupos.map(g => g.zona));
-  const quienes = repartidoresDe(datos).map(r => `<option value="${esc(r)}"></option>`).join("");
-  if ($("#repartidores").innerHTML !== quienes) $("#repartidores").innerHTML = quienes;
   ({ registro: pintarRegistro, historial: pintarHistorial, lista: pintarLista, inventario: pintarInventario, reportes: pintarReporte, usuarios: pintarUsuarios })[seccion](datos, grupos);
 }
 
@@ -297,7 +297,7 @@ function pintarRegistro({ gente, entregas, grupos }) {
     ? (sola && salen.length ? `<li class="nota tambien">También coinciden:</li>` : "") + salen.slice(0, TOPE_FILAS).map(filaPersona).join("")
       + (salen.length > TOPE_FILAS ? `<li class="nota tambien">Hay ${num(salen.length - TOPE_FILAS)} más. Escribe el nombre para encontrarlos.</li>` : "")
       + (escrito.length > 1 && !plan ? `<li><button type="button" class="persona" data-nueva>${icono("mas")}<span>Registrar a «${esc(escrito)}»<small>Si no está en la lista</small></span></button></li>` : "")
-    : yo.perfil === "entrega" ? `<li class="vacio">Todavía no hay lista. El administrador la pone en Personas.</li>` : `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>`);
+    : yo.perfil === "entrega" ? `<li class="vacio">Todavía no tienes una zona con personas. El administrador te pone de líder en Zonas.</li>` : `<li class="vacio">Todavía no hay lista. Pégala y la app sabrá qué le toca a cada quien.<button class="boton" type="button" data-pegar>Pegar la lista</button></li>`);
 }
 
 const cantidadesFila = c => TIPOS.map(t => `<td class="n" data-n="${Number(c[t])}" data-p="${palabraDe(t, c[t])}">${num(c[t])}</td>`).join("");
@@ -400,8 +400,10 @@ function ponerCantidad(campo, n) {
   $("[data-paso='-1']", campo.parentElement).disabled = n === 0;
 }
 const repartidoresDe = ({ gente, grupos }) => [...new Map([...grupos.map(g => g.lider), ...gente.map(p => p.reparte)].filter(Boolean).map(r => [igualar(r), r])).values()].sort((x, y) => x.localeCompare(y, "es"));
-const buscarRepartidor = t => repartidoresDe(vista()).find(r => igualar(r) === igualar(t)) || limpio(t);
-const liderDe = zona => vista().grupos.find(g => g.id && g.clave === igualar(zona))?.lider || "";
+// Los repartidores registrados y los líderes que ya están puestos, sin repetir.
+const opcionesLider = () => { const { gente, grupos } = vista(); return [...new Map([...repartidores, ...repartidoresDe({ gente, grupos })].map(r => [igualar(r), r])).values()]; };
+const partesDe = lider => lider.split(/\s*,\s*|\s+y\s+/i).filter(Boolean);
+const liderDe = zona => vista().grupos.find(g => g.clave === igualar(zona))?.lider || "";
 function pintarZonas(nuevas) {
   if (zonas && zonas.join("\n") === nuevas.join("\n")) return;
   const s = $("#zona"), antes = s.value;
@@ -416,11 +418,10 @@ function verZonaNueva() {
   $("#zona-nueva").hidden = hay && $("#zona").value !== OTRA_ZONA;
   $("#zona-etiqueta").htmlFor = hay ? "zona" : "zona-nueva";
 }
-// Si la zona ya tiene líder, la persona le toca a él y no hay que preguntarlo.
+// A la persona le toca el líder de su zona.
 function verReparte() {
   const lider = $("#extras").hidden ? "" : liderDe(leerZona());
-  $("#campo-reparte").hidden = Boolean(lider); $("#nota-reparte").hidden = !lider;
-  $("#nota-reparte").textContent = lider && `Le toca a ${lider}, líder de esa zona.`;
+  $("#nota-reparte").textContent = lider && `Le toca a ${lider}, líder de esa zona.`; $("#nota-reparte").hidden = !lider;
 }
 const buscarZona = t => zonas.find(z => igualar(z) === igualar(t));
 function leerZona() {
@@ -450,7 +451,7 @@ function abrir(nuevo) {
   if (escribe) {
     const zona = (entrega || persona)?.zona || (tipo === "nueva" && zonaPuesta) || (zonas.length === 1 ? zonas[0] : "");
     $("#nombre").value = (entrega || persona || modo).nombre || "";
-    $("#reparte").value = persona?.reparte || ""; $("#telefono").value = persona?.telefono || ""; $("#nota").value = persona?.nota || "";
+    $("#telefono").value = persona?.telefono || ""; $("#nota").value = persona?.nota || "";
     $("#zona").value = buscarZona(zona) || ""; $("#zona-nueva").value = "";
     verZonaNueva(); verReparte();
   }
@@ -482,7 +483,7 @@ $("#forma").addEventListener("submit", e => {
   const dicho = `${nombre}: ${juntar(detalle(cantidades))}`;
   if (tipo === "persona") {
     const orden = persona?.orden ?? vista().gente.reduce((a, p) => Math.max(a, p.orden), 0) + 1;
-    encolar("/api/personas", { personas: [{ id: persona?.id || crypto.randomUUID(), orden, nombre, zona, reparte: liderDe(zona) || buscarRepartidor($("#reparte").value), nota: limpio($("#nota").value), telefono: limpio($("#telefono").value), ...cantidades }] });
+    encolar("/api/personas", { personas: [{ id: persona?.id || crypto.randomUUID(), orden, nombre, zona, reparte: liderDe(zona) || (persona && igualar(persona.zona) === igualar(zona) ? persona.reparte : "") || "", nota: limpio($("#nota").value), telefono: limpio($("#telefono").value), ...cantidades }] });
     avisar(`En la lista, ${dicho}`);
   } else if (tipo === "corregir") {
     encolar("/api/corregir", { id: entrega.id, nombre, zona, ...cantidades });
@@ -532,9 +533,9 @@ function despachar(clave, si = true) {
   avisar(si ? `${g.zona}: despachada` : `${g.zona} vuelve a planificada`);
 }
 function abrirZona(g) {
-  fichaZona = { id: g?.id || crypto.randomUUID(), clave: g?.clave, antes: g?.zona || "" }; abiertaA = Date.now();
+  fichaZona = { id: g?.id || crypto.randomUUID(), clave: g?.clave, antes: g?.zona || "", lideres: partesDe(g?.lider || "") }; abiertaA = Date.now();
   $("#fz-titulo").textContent = g ? g.zona : "Crear zona";
-  $("#fz-nombre").value = g?.zona || ""; $("#fz-lider").value = g?.lider || "";
+  $("#fz-nombre").value = g?.zona || ""; $("#fz-otro").value = ""; pintarLideres();
   for (const t of TIPOS) ponerCantidad($("#z-" + t), g?.plan[t] || 0);
   $("#fz-nota").textContent = g?.gente.length ? `Su lista pide ${juntar(detalle(g.pide)) || "nada todavía"}.` : "Lo que se va a mandar a esta zona.";
   $("#e-fz").hidden = true;
@@ -550,10 +551,32 @@ $("#forma-zona").addEventListener("submit", e => {
   $("#e-fz").textContent = !clave ? "Escribe el nombre de la zona." : repetida ? `Ya hay una zona llamada ${nombre}.` : "";
   $("#e-fz").hidden = !$("#e-fz").textContent;
   if (!$("#e-fz").hidden) return $("#fz-nombre").focus();
-  encolar("/api/zona", { id: fichaZona.id, antes: fichaZona.antes, nombre, lider: buscarRepartidor($("#fz-lider").value), ...porTipo(t => Number($("#z-" + t).value)) });
+  encolar("/api/zona", { id: fichaZona.id, antes: fichaZona.antes, nombre, lider: juntar(fichaZona.lideres), ...porTipo(t => Number($("#z-" + t).value)) });
   $("#ficha-zona").close(); avisar(`Zona guardada: ${nombre}`);
 });
 $("#fz-nombre").addEventListener("input", () => { $("#e-fz").hidden = true; });
+function pintarLideres() {
+  const puestos = new Set(fichaZona.lideres.map(igualar)), todos = [...new Map([...repartidores, ...vista().grupos.flatMap(g => partesDe(g.lider)), ...fichaZona.lideres].map(r => [igualar(r), r])).values()];
+  $("#fz-lideres").innerHTML = todos.map(r => `<button type="button" data-lider="${esc(r)}" aria-pressed="${puestos.has(igualar(r))}">${esc(r)}</button>`).join("");
+}
+function ponerLiderZona(nombre) {
+  const ya = fichaZona.lideres.some(l => igualar(l) === igualar(nombre));
+  fichaZona.lideres = ya ? fichaZona.lideres.filter(l => igualar(l) !== igualar(nombre)) : [...fichaZona.lideres, nombre];
+  pintarLideres();
+}
+// Pone un repartidor nuevo sin salir de la zona y lo deja escogido.
+async function otroRepartidor(boton) {
+  const nombre = limpio($("#fz-otro").value), e = $("#e-fz"), ya = repartidores.find(r => igualar(r) === igualar(nombre));
+  if (!nombre) return $("#fz-otro").focus();
+  boton.disabled = true; e.hidden = true;
+  try {
+    if (!ya) { tomar(await pedir("/api/repartidor", { id: crypto.randomUUID(), nombre })); }
+    if (!fichaZona.lideres.some(l => igualar(l) === igualar(nombre))) ponerLiderZona(ya || nombre);
+    $("#fz-otro").value = "";
+  } catch (x) { if (x.codigo === 401) return olvidar(); if (!x.vieja) { e.textContent = x.codigo ? x.message : "Sin conexión. Intenta otra vez."; e.hidden = false; } }
+  finally { boton.disabled = false; }
+}
+$("#fz-otro").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); otroRepartidor($("[data-otro-repartidor]")); } });
 
 /* ---------- Pegar una lista ---------- */
 
@@ -571,13 +594,13 @@ function revisarLista() {
   $("#guardar-lista").disabled = !personas.length;
   $("#guardar-lista").textContent = personas.length ? `Guardar ${dePersonas(personas.length)}` : "Guardar";
 }
-function ponerLider() { const lider = liderDe($("#zona-lista").value); if (lider) $("#reparte-lista").value = lider; }
+function ponerLider() { const lider = liderDe($("#zona-lista").value); $("#campo-reparte-lista").hidden = Boolean(lider); $("#nota-lider").hidden = !lider; $("#nota-lider").textContent = lider && `Le toca a ${lider}, líder de esa zona.`; }
 $("#texto-lista").addEventListener("input", revisarLista);
 $("#zona-lista").addEventListener("input", ponerLider);
 $("#forma-lista").addEventListener("submit", e => {
   e.preventDefault();
   if (!leida.personas.length) return;
-  const escrita = limpio($("#zona-lista").value) || SIN_ZONA, reparte = buscarRepartidor($("#reparte-lista").value), varias = zonasLeidas() > 1;
+  const escrita = limpio($("#zona-lista").value) || SIN_ZONA, reparte = liderDe(escrita) || $("#reparte-lista").value, varias = zonasLeidas() > 1;
   const personas = leida.personas.map(p => { const zona = (varias && p.zona) || escrita; return { ...p, reparte, zona: buscarZona(zona) || zona }; });
   // Quien ya estaba (mismo nombre, zona y repartidor) se actualiza en vez de repetirse.
   const { gente } = vista(), previas = new Map(), clave = p => `${igualar(p.nombre)}|${igualar(p.zona)}|${igualar(p.reparte || "")}`;
@@ -638,7 +661,7 @@ async function salir() {
   e.hidden = false;
 }
 async function cargarUsuarios() {
-  try { ({ usuarios } = await pedir("/api/usuarios")); avisoUsuarios = ""; }
+  try { tomar(await pedir("/api/usuarios")); avisoUsuarios = ""; }
   catch (e) {
     if (e.vieja) return;
     if (e.codigo === 401) return olvidar();
@@ -646,36 +669,36 @@ async function cargarUsuarios() {
   }
   pintar();
 }
+const zonasDe = nombre => juntar(vista().grupos.filter(g => partesDe(g.lider).some(l => igualar(l) === igualar(nombre))).map(g => g.zona));
 function pintarUsuarios() {
   $("#usuarios-nota").textContent = avisoUsuarios || (usuarios ? "" : "Cargando…");
   $("#usuarios-nota").hidden = !$("#usuarios-nota").textContent;
-  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Administrador" : u.lista ? `Lista de ${esc(u.lista)}` : "Ve todas las listas"} · ${cuenta(u.entregas, "despacho", "despachos")}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
+  $("#usuarios-lista").innerHTML = !usuarios ? "" : usuarios.map(u => `<li class="fila-usuario"><button type="button" class="persona" data-usuario="${esc(u.id)}"><span>${esc(u.nombre)}<small>${!u.aceptado ? "Quiere entrar" : `${u.perfil === "encargado" ? "Administrador" : `Repartidor · ${esc(zonasDe(u.nombre) || "sin zona")}`} · ${u.con_clave ? cuenta(u.entregas, "despacho registrado", "despachos registrados") : "todavía no ha creado su clave"}`}</small></span>${u.aceptado ? icono("ir") : ""}</button>${u.aceptado ? "" : `<button type="button" class="aceptar" data-aceptar="${esc(u.id)}" aria-label="Aceptar a ${esc(u.nombre)}">Aceptar</button>`}</li>`).join("");
 }
 function abrirUsuario(u) {
-  fichaUsuario = u;
-  $("#usuario-titulo").textContent = $("#u-nombre").value = u.nombre; $("#u-clave").value = "";
+  fichaUsuario = u || { id: crypto.randomUUID(), nuevo: true }; // sin usuario: agregar un repartidor por su nombre
+  const aceptando = u && !u.aceptado, faltan = u?.con_clave && u.perfil === "entrega" ? sinClave() : [];
+  $("#u-perfil").hidden = $("#u-campo-clave").hidden = !u || aceptando; $("#u-campo-nombre").hidden = Boolean(aceptando);
+  $("#u-campo-como").hidden = !faltan.length;
+  $("#u-como").innerHTML = `<option value="">${aceptando ? "Es alguien nuevo" : "Sigue como está"}</option>${faltan.map(x => `<option value="${esc(x.id)}">Es ${esc(x.nombre)}${zonasDe(x.nombre) ? ` (${esc(zonasDe(x.nombre))})` : ""}</option>`).join("")}`;
+  u ||= { nombre: "", perfil: "entrega" };
+  $("#usuario-titulo").textContent = u.nombre || "Agregar repartidor"; $("#u-nombre").value = u.nombre; $("#u-clave").value = "";
   $(`[name=perfil][value="${u.perfil}"]`).checked = true;
-  const listas = repartidoresDe(vista());
-  if (u.lista && !listas.some(r => igualar(r) === igualar(u.lista))) listas.push(u.lista);
-  $("#u-lista").innerHTML = `<option value="">Todas</option>${listas.map(r => `<option value="${esc(r)}"${igualar(r) === igualar(u.lista) ? " selected" : ""}>${esc(r)}</option>`).join("")}`;
-  verLista();
   $("#u-clave-etiqueta").textContent = "Clave nueva, si la olvidó";
   $("#u-clave-nota").textContent = "Déjala vacía para que siga la misma.";
-  $("#guardar-usuario").textContent = "Guardar";
-  $("#usuario-edicion").innerHTML = u.id !== yo.id ? `<button class="claro rojo" type="button" data-quitar-usuario>Quitar usuario</button>` : "";
+  $("#guardar-usuario").textContent = !u.id ? "Agregar repartidor" : u.aceptado ? "Guardar" : "Aceptar";
+  $("#usuario-edicion").innerHTML = u.id && u.id !== yo.id ? `<button class="claro rojo" type="button" data-quitar-usuario>Quitar usuario</button>` : "";
   $("#usuario-edicion").hidden = !$("#usuario-edicion").innerHTML;
   $("#e-usuario").hidden = true;
   $("#ficha-usuario").showModal();
-  $("#usuario-titulo").focus({ preventScroll: true });
+  (u.id ? $("#usuario-titulo") : $("#u-nombre")).focus({ preventScroll: true });
 }
-const verLista = () => { $("#campo-lista").hidden = $("[name=perfil]:checked").value === "encargado"; };
-document.querySelectorAll("[name=perfil]").forEach(r => r.addEventListener("change", verLista));
 // Los usuarios no esperan en cola como las entregas: se guardan al momento o se avisa.
 async function mandarUsuario(ruta, cuerpo) {
   const boton = $("#guardar-usuario"), e = $("#e-usuario");
   if (boton.disabled) return false;
   boton.disabled = true; e.hidden = true;
-  try { ({ usuarios } = await pedir(ruta, cuerpo)); pintar(); return true; }
+  try { tomar(await pedir(ruta, cuerpo)); pintar(); return true; }
   catch (x) {
     if (x.codigo === 401) olvidar();
     else if (!x.vieja) { e.textContent = x.codigo ? x.message : "Sin conexión. Intenta otra vez."; e.hidden = false; }
@@ -685,8 +708,9 @@ async function mandarUsuario(ruta, cuerpo) {
 $("#forma-usuario").addEventListener("submit", async e => {
   e.preventDefault();
   const nombre = limpio($("#u-nombre").value), clave = $("#u-clave").value.trim(), perfil = $("[name=perfil]:checked").value;
-  if (!await mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave, lista: $("#u-lista").value })) return;
-  $("#ficha-usuario").close(); avisar(`Guardado: ${nombre}`);
+  if (!await (fichaUsuario.nuevo ? mandarUsuario("/api/repartidor", { id: fichaUsuario.id, nombre }) : !fichaUsuario.aceptado || $("#u-como").value ? mandarUsuario("/api/aceptar-usuario", { id: fichaUsuario.id, como: $("#u-como").value || undefined }) : mandarUsuario("/api/usuario", { id: fichaUsuario.id, nombre, perfil, clave }))) return;
+  $("#ficha-usuario").close();
+  avisar($("#u-como").value ? `${nombre} quedó como ${usuarios.find(u => u.id === fichaUsuario.id)?.nombre}` : `Guardado: ${nombre}`);
 });
 const porCompartir = () => Boolean(navigator.share) && matchMedia("(pointer:coarse)").matches; // en el teléfono abre WhatsApp y los demás
 async function mandarEnlace() {
@@ -694,10 +718,15 @@ async function mandarEnlace() {
   try { if (porCompartir()) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); avisar("Enlace copiado. Pégalo en WhatsApp."); } }
   catch (e) { if (e.name !== "AbortError") avisar(`Mándales esto: ${location.origin}`); }
 }
+// La lista de usuarios trae también quiénes se pueden poner de líder.
+function tomar(d) { usuarios = d.usuarios; repartidores = usuarios.filter(u => u.perfil === "entrega" && u.aceptado).map(u => u.nombre); }
+const sinClave = () => (usuarios || []).filter(u => !u.con_clave);
 async function aceptarUsuario(boton, id) {
-  boton.disabled = true;
   const u = usuarios.find(x => x.id === id);
-  try { ({ usuarios } = await pedir("/api/aceptar-usuario", { id })); esperan = Math.max(0, esperan - 1); ponerEsperan(esperan); pintar(); avisar(`${u.nombre} ya puede entrar y ve ${usuarios.find(x => x.id === id)?.lista ? `la lista de ${usuarios.find(x => x.id === id).lista}` : "todas las listas"}`); }
+  // Si hay repartidores sin usuario y ninguno se llama igual, primero se escoge quién es.
+  if (sinClave().length && !sinClave().some(x => igualar(x.nombre) === igualar(u.nombre))) return abrirUsuario(u);
+  boton.disabled = true;
+  try { tomar(await pedir("/api/aceptar-usuario", { id })); esperan = Math.max(0, esperan - 1); ponerEsperan(esperan); pintar(); avisar(`${u.nombre} ya puede entrar`); }
   catch (e) { if (e.codigo === 401) return olvidar(); boton.disabled = false; if (!e.vieja) avisar(e.codigo ? e.message : "Sin conexión. Intenta otra vez.", { malo: true }); }
 }
 async function quitarUsuario(boton) {
@@ -723,6 +752,8 @@ document.addEventListener("click", e => {
   else if (d.inventario) { const { contado, queda } = vista(); abrir({ tipo: "inventario", suma: d.inventario === "suma", primera: !contado, queda }); }
   else if (d.filtro) { filtro[d.filtro] = d.clave; pintar(); }
   else if ("nueva" in d) abrir({ tipo: "nueva", nombre: limpio($("#quien").value) });
+  else if (d.lider) ponerLiderZona(d.lider);
+  else if ("otroRepartidor" in d) otroRepartidor(b);
   else if (d.despachar) despachar(d.despachar);
   else if ("planificar" in d) { $("#ficha-zona").close(); despachar(fichaZona.clave, false); }
   else if ("crearZona" in d) abrirZona();
@@ -735,10 +766,11 @@ document.addEventListener("click", e => {
   else if ("salir" in d) salir();
   else if ("cambio" in d) { modoEntrar(!creando); $("#usuario").focus(); }
   else if (d.aceptar) aceptarUsuario(b, d.aceptar);
+  else if ("nuevoRepartidor" in d) abrirUsuario();
   else if (d.usuario) { const u = usuarios?.find(x => x.id === d.usuario); if (u) abrirUsuario(u); }
   else if ("quitarUsuario" in d) quitarUsuario(b);
   else if ("mandar" in d) mandarEnlace();
-  else if ("pegar" in d) { revisarLista(); $("#pegar").showModal(); $("#texto-lista").focus(); }
+  else if ("pegar" in d) { $("#reparte-lista").innerHTML = `<option value="">Lo pongo después</option>${opcionesLider().map(r => `<option>${esc(r)}</option>`).join("")}`; revisarLista(); $("#pegar").showModal(); $("#texto-lista").focus(); }
 });
 for (const id of ["#buscar", "#buscar-lista"]) $(id).addEventListener("input", pintar);
 $("#quien").addEventListener("input", () => { elegida = null; pintar(); });

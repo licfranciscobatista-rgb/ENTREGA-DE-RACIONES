@@ -89,6 +89,7 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 #chips-zona button{min-height:52px;border-radius:10px;font-size:16px;overflow-wrap:anywhere}
 #chips-zona [data-estado]::after{content:attr(data-estado);display:block;font-size:13px;font-weight:600;opacity:.85}
 .aviso-plan{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 12px;min-height:44px;border-radius:10px;background:#fff4d9;color:#5c4100;font-size:15px;font-weight:600}.aviso-plan:empty{display:none}
+.agregar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .despachar{width:100%;margin:2px 0 14px}
 .entrada:disabled{background:var(--suave);border-color:var(--linea);opacity:1}
 #dar{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px;border-top:1px solid var(--linea);scroll-margin:80px 0 calc(84px + env(safe-area-inset-bottom))}

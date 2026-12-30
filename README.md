@@ -21,7 +21,7 @@ App web para registrar el despacho de sacos, fundas y bonos. Node sin framework 
 - **Historial**: cada despacho, con su zona, su líder, la hora y lo que llevaba. Al abrirlo sale su gente y, como dato extra, quién recibió; ahí se corrige.
 - **Zonas y personas**: cada zona se crea con su líder (quien reparte ahí) y lo que se le destinó. Debajo está la lista de personas con lo que le toca a cada una; se pega una sola vez. El líder que entra con su nombre solo ve su lista, y los despachos salen a su nombre.
 - **Inventario**: se pone lo que llegó. Cada zona pasa por tres pasos: planificada, despachada y recibida. Lo planificado no se resta; lo que queda es lo que llegó menos lo despachado, y aparte dice cuánto quedaría si se despacha lo planificado.
-- **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de administrador y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Administrador». Cada despacho guarda quién lo registró.
+- **Usuarios**: el administrador agrega a los repartidores por su nombre y los pone de líder en las zonas. No hace falta que tengan usuario. Si uno se registra, al aceptarlo el administrador escoge cuál de los repartidores es: solo ve el Registro de las zonas que lidera. El primero que se registra queda de administrador.
 - **Reportes**: el informe de despacho en Excel y en PDF: lo despachado por zona y a cada persona, lo que llegó y lo que queda. Lo recibido va al final, como dato extra.
 
 ## Lo que falta

@@ -181,10 +181,11 @@
   <div class="vista" id="v-usuarios" hidden>
     <section class="tarjeta">
       <h1>Usuarios</h1>
-      <p class="nota">Mándales el enlace: cada quien crea su usuario y su clave, y aquí tú lo aceptas.</p>
+      <p class="nota">Agrega a los repartidores por su nombre para ponerlos de líder en una zona. No tienes que esperar a que se registren. Si uno entra por el enlace, aquí te sale, lo aceptas y dices quién es.</p>
       <ul class="gente" id="usuarios-lista"></ul>
       <p class="nota" id="usuarios-nota" role="status"></p>
-      <button class="boton" type="button" data-mandar>Mandar el enlace</button>
+      <button class="boton" type="button" data-nuevo-repartidor>Agregar repartidor</button>
+      <button class="claro" type="button" data-mandar>Mandar el enlace</button>
     </section>
   </div>
 </main>
@@ -211,7 +212,6 @@
     </div>
     <div class="campos" id="extras">
       <p class="nota" id="nota-reparte" hidden></p>
-      <div class="campo" id="campo-reparte"><label for="reparte">Repartidor</label><input class="entrada" id="reparte" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Quién se lo lleva"></div>
       <div class="campo"><label for="telefono">Teléfono (si lo tienes)</label><input class="entrada" id="telefono" type="tel" maxlength="60" autocomplete="off"></div>
       <div class="campo"><label for="nota">Nota para reconocerla</label><input class="entrada" id="nota" maxlength="160" autocomplete="off" placeholder="Ej. sobrina de Ana"></div>
     </div>
@@ -233,14 +233,15 @@
       <textarea class="entrada" id="texto-lista" rows="7" autocomplete="off" spellcheck="false" placeholder="Zona Este&#10;Juan Pérez — 5 fundas — 1 bono&#10;Ana Díaz — 2 sacos"></textarea>
       <p class="nota">También puedes copiarla desde Excel, con su fila de títulos.</p>
     </div>
-    <div class="campo">
-      <label for="reparte-lista">Líder: quién reparte esta lista</label>
-      <input class="entrada" id="reparte-lista" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro">
-    </div>
     <div class="campo" id="campo-zona-lista">
       <label for="zona-lista">Zona de estas personas (si la sabes)</label>
       <input class="entrada" id="zona-lista" maxlength="80" autocomplete="off" autocapitalize="words">
     </div>
+    <div class="campo" id="campo-reparte-lista">
+      <label for="reparte-lista">Líder: quién la reparte</label>
+      <select class="entrada" id="reparte-lista"></select>
+    </div>
+    <p class="nota" id="nota-lider" hidden></p>
     <div id="revision" role="status"></div>
     <button class="boton" id="guardar-lista" disabled>Guardar</button>
   </form>
@@ -266,20 +267,21 @@
       <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
     </div>
     <div class="campos" id="usuario-datos">
-      <div class="campo">
+      <div class="campo" id="u-campo-como">
+        <label for="u-como">¿Quién es?</label>
+        <select class="entrada" id="u-como"></select>
+        <p class="nota">Queda con la zona y la lista de ese repartidor.</p>
+      </div>
+      <div class="campo" id="u-campo-nombre">
         <label for="u-nombre">Nombre</label>
         <input class="entrada" id="u-nombre" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="e-usuario">
       </div>
-      <fieldset class="perfiles">
+      <fieldset class="perfiles" id="u-perfil">
         <legend>¿Qué puede hacer?</legend>
-        <label><input type="radio" name="perfil" value="entrega"><span>Despachar<small>Solo ve el Registro.</small></span></label>
+        <label><input type="radio" name="perfil" value="entrega"><span>Repartidor<small>Ve el Registro de las zonas que lidera.</small></span></label>
         <label><input type="radio" name="perfil" value="encargado"><span>Administrador<small>Ve todo y acepta usuarios.</small></span></label>
       </fieldset>
-      <div class="campo" id="campo-lista">
-        <label for="u-lista">¿Qué lista reparte?</label>
-        <select class="entrada" id="u-lista"></select>
-      </div>
-      <div class="campo">
+      <div class="campo" id="u-campo-clave">
         <label for="u-clave" id="u-clave-etiqueta"></label>
         <input class="entrada" id="u-clave" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="u-clave-nota e-usuario">
         <p class="nota" id="u-clave-nota"></p>
@@ -298,7 +300,11 @@
       <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
     </div>
     <div class="campo"><label for="fz-nombre">Nombre de la zona</label><input class="entrada" id="fz-nombre" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Zona Norte" aria-describedby="e-fz"></div>
-    <div class="campo"><label for="fz-lider">Líder: quién reparte ahí</label><input class="entrada" id="fz-lider" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro"></div>
+    <div class="campo">
+      <label id="fz-rotulo" for="fz-otro">Líder: quién reparte ahí</label>
+      <div class="chips" id="fz-lideres" role="group" aria-labelledby="fz-rotulo"></div>
+      <div class="agregar"><input class="entrada" id="fz-otro" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Otro repartidor"><button class="claro" type="button" data-otro-repartidor>Agregar</button></div>
+    </div>
     <div><p class="rotulo">¿Cuánto se le destina?</p><p class="nota" id="fz-nota"></p></div>
     <div class="productos" id="zona-productos"></div>
     <p class="error" id="e-fz" role="alert" hidden></p>
@@ -307,7 +313,6 @@
   </form>
 </dialog>
 
-<datalist id="repartidores"></datalist>
 <div id="aviso" role="status"></div>
 </body>
 </html>
