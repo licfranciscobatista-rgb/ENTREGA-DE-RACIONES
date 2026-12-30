@@ -71,6 +71,7 @@ await pool.query(`
     quitada timestamptz,
     cambio bigint NOT NULL
   );
+  ALTER TABLE zonas ADD COLUMN IF NOT EXISTS despachada timestamptz; -- vacía: todavía está planificada
   ALTER TABLE personas ADD COLUMN IF NOT EXISTS reparte text NOT NULL DEFAULT ''; -- a quién le toca llevarle lo suyo
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lista text NOT NULL DEFAULT ''; -- el «reparte» que ve quien entrega; vacío: todas
   ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS aceptado boolean NOT NULL DEFAULT true; -- quien se registra espera a que un encargado lo acepte
@@ -98,7 +99,7 @@ const SQL_ESTADO = `SELECT
     SELECT id, persona_id, nombre, zona, ${COLUMNAS}, to_char(creado AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS creado, usuario_id, usuario, quitada IS NOT NULL AS quitada
     FROM entregas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR quitada IS NULL)) x) AS entregas,
   (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, ${COLUMNAS} FROM inventario WHERE cambio > $1::bigint) x) AS inventario,
-  (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, nombre, lider, ${COLUMNAS}, NOT (quitada IS NULL AND ($2='' OR lower(lider)=lower($2))) AS quitada
+  (SELECT coalesce(json_agg(x), '[]') FROM (SELECT id, nombre, lider, ${COLUMNAS}, to_char(despachada AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS despachada, NOT (quitada IS NULL AND ($2='' OR lower(lider)=lower($2))) AS quitada
     FROM zonas WHERE cambio > $1::bigint AND ($1::bigint > 0 OR (quitada IS NULL AND ($2='' OR lower(lider)=lower($2))))) x) AS zonas,
   (SELECT count(*) FROM usuarios WHERE quitado IS NULL AND NOT aceptado)::int AS esperan`;
 async function estado(desde, yo) {
@@ -155,7 +156,7 @@ const CAMPOS = ["nombre", "nota", "telefono", "zona", "reparte", ...PRODUCTOS, "
 async function exigirSuya(c, d, yo) {
   if (yo.perfil === "encargado") return;
   const ajena = await c.query("SELECT 1 FROM entregas WHERE id=$1 AND usuario_id IS DISTINCT FROM $2", [d.id, yo.id]);
-  exigir(!ajena.rowCount, "Esa entrega la hizo otra persona. Pídele al administrador que la corrija.");
+  exigir(!ajena.rowCount, "Ese despacho lo hizo otra persona. Pídele al administrador que lo corrija.");
 }
 const quitar = tabla => async (c, d, yo) => {
   exigir(esUuid(d.id), "Registro no válido");
@@ -201,11 +202,15 @@ const acciones = {
     exigir(esUuid(d.id), "Registro no válido");
     exigir(comoEntra(nombre) && nombre.length <= 80, "Escribe el nombre de la zona");
     exigir(lider.length <= 80, "El nombre del líder es demasiado largo");
+    exigir(d.despachada === undefined || typeof d.despachada === "boolean", "Estado no válido");
     exigir(cantidades.every(n => Number.isInteger(n) && n >= 0 && n <= 100000), "Hay una cantidad no válida");
     const otras = (await c.query("SELECT id, nombre FROM zonas WHERE quitada IS NULL")).rows, antes = otras.find(z => z.id === d.id.toLowerCase());
     exigir(!otras.some(z => z !== antes && comoEntra(z.nombre) === comoEntra(nombre)), `Ya hay una zona llamada ${nombre}`);
-    await c.query(`INSERT INTO zonas (id, nombre, lider, ${COLUMNAS}, cambio) VALUES ($1,$2,$3,$4,$5,$6,nextval('cambios'))
-      ON CONFLICT (id) DO UPDATE SET nombre=$2, lider=$3, sacos=$4, fundas=$5, bonos=$6, cambio=excluded.cambio WHERE zonas.quitada IS NULL`, [d.id, nombre, lider, ...cantidades]);
+    // Sin decir si está despachada, se queda como estaba; al despacharla se guarda la hora en que salió.
+    await c.query(`INSERT INTO zonas (id, nombre, lider, ${COLUMNAS}, despachada, cambio) VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $7::boolean THEN now() END,nextval('cambios'))
+      ON CONFLICT (id) DO UPDATE SET nombre=$2, lider=$3, sacos=$4, fundas=$5, bonos=$6, cambio=excluded.cambio,
+        despachada=CASE WHEN $7::boolean IS NULL THEN zonas.despachada WHEN $7::boolean THEN coalesce(zonas.despachada, now()) END
+      WHERE zonas.quitada IS NULL`, [d.id, nombre, lider, ...cantidades, d.despachada ?? null]);
     // «antes» es el nombre que tenía en la lista si la zona aún no se había guardado.
     const enLista = comoEntra(d.antes), libre = !otras.some(z => z !== antes && comoEntra(z.nombre) === enLista);
     const nombres = [comoEntra(nombre), comoEntra(antes?.nombre), libre && enLista].filter(Boolean), suyas = async tabla => (await c.query(`SELECT DISTINCT zona FROM ${tabla}`)).rows.map(x => x.zona).filter(z => nombres.includes(comoEntra(z)));
@@ -352,7 +357,7 @@ const servidor = http.createServer(async (req, res) => {
     if (req.method === "GET" && ruta === "/api/estado") return json(200, await estado(desde, yo));
     if (req.method === "GET" && ruta === "/api/usuarios" && encargado) return json(200, await verUsuarios());
     if (req.method === "POST" && Object.hasOwn(acciones, ruta)) {
-      if (!encargado && !DE_ENTREGA.includes(ruta)) return json(403, { error: "Tu usuario solo puede registrar entregas." });
+      if (!encargado && !DE_ENTREGA.includes(ruta)) return json(403, { error: "Tu usuario solo puede registrar despachos." });
       await guardar(acciones[ruta], await leer(req, ruta === "/api/personas" ? 4_000_000 : undefined), yo);
       return json(200, ruta.endsWith("usuario") ? await verUsuarios() : await estado(desde, yo));
     }

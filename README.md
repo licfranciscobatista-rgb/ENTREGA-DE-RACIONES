@@ -1,6 +1,6 @@
 # Entrega de raciones
 
-App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y Postgres (Neon), pensada para Render.
+App web para registrar el despacho de sacos, fundas y bonos. Node sin framework y Postgres (Neon), pensada para Render.
 
 ## Cómo correrla
 
@@ -17,11 +17,11 @@ App web para registrar la entrega de sacos, fundas y bonos. Node sin framework y
 
 ## Cómo funciona
 
-- **Registro**: solo para recolectar, en tres pasos: se elige la zona, se toca o se escribe el nombre (solo sale gente de esa zona) y se confirma qué se entrega y cuánto, ya puesto con lo que le toca. Dice si la persona no ha recibido, si recibió parcial o completo. No muestra el inventario.
-- **Historial**: las entregas hechas, para buscar, corregir o quitar.
-- **Zonas y personas**: cada zona se crea con su líder (quien reparte ahí) y lo que se le destinó. Debajo está la lista de personas con lo que le toca a cada una; se pega una sola vez. El líder que entra con su nombre solo ve su lista, y las entregas salen a su nombre.
-- **Inventario**: se pone lo que llegó. Lo que queda es lo que llegó menos lo despachado a cada zona: lo que se le destinó o, si no se ha puesto, lo que pide su lista. Un cuadro por zona muestra lo despachado a cada una, lo que llegó y lo que queda, y aparte dice cuánto recibió ya la gente.
-- **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de administrador y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Administrador». Cada entrega guarda quién la hizo.
+- **Registro**: solo para recolectar, en tres pasos: se elige la zona, se toca o se escribe el nombre (solo sale gente de esa zona) y se confirma qué se le despacha y cuánto (si la zona ya se despachó), ya puesto con lo que le toca. Dice si la persona no ha recibido, si recibió parcial o completo. No muestra el inventario.
+- **Historial**: cada despacho, con su zona, su líder, la hora y lo que llevaba. Al abrirlo sale su gente y, como dato extra, quién recibió; ahí se corrige.
+- **Zonas y personas**: cada zona se crea con su líder (quien reparte ahí) y lo que se le destinó. Debajo está la lista de personas con lo que le toca a cada una; se pega una sola vez. El líder que entra con su nombre solo ve su lista, y los despachos salen a su nombre.
+- **Inventario**: se pone lo que llegó. Cada zona pasa por tres pasos: planificada, despachada y recibida. Lo planificado no se resta; lo que queda es lo que llegó menos lo despachado, y aparte dice cuánto quedaría si se despacha lo planificado.
+- **Usuarios**: cada quien crea su usuario y su clave en la pantalla de entrada. El primero queda de administrador y acepta a los demás, que solo ven el Registro y corrigen lo suyo mientras él no los pase a «Administrador». Cada despacho guarda quién lo registró.
 - **Reportes**: el informe de despacho en Excel y en PDF: lo despachado por zona y a cada persona, lo que llegó y lo que queda. Lo recibido va al final, como dato extra.
 
 ## Lo que falta

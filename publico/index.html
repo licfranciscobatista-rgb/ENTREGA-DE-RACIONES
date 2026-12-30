@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#d32f2f">
 <meta name="robots" content="noindex">
-<title>Fausto Ruiz · Registro de entrega</title>
+<title>Fausto Ruiz · Registro de despacho</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d32f2f'/%3E%3Cpath d='M9 17l5 5 10-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/estilo.css">
@@ -45,7 +45,7 @@
 <form id="entrar">
   <svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg>
   <div class="tarjeta">
-    <h1 id="entrar-titulo">Registro de entrega</h1>
+    <h1 id="entrar-titulo">Registro de despacho</h1>
     <p class="nota" id="entrar-nota" hidden></p>
     <div class="campo">
       <label for="usuario">Tu nombre</label>
@@ -71,7 +71,7 @@
 </section>
 
 <nav class="menu" aria-label="Secciones">
-  <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro<span class="ancho"> de entrega</span></span></a>
+  <a href="#registro"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg><span>Registro</span></a>
   <a href="#historial"><svg class="ico" aria-hidden="true"><use href="#i-historial"/></svg><span>Historial</span></a>
   <a href="#lista"><svg class="ico" aria-hidden="true"><use href="#i-lista"/></svg><span>Zonas<span class="ancho"> y personas</span></span></a>
   <a href="#inventario"><svg class="ico" aria-hidden="true"><use href="#i-inventario"/></svg><span>Inventario</span></a>
@@ -82,10 +82,11 @@
 <main>
   <div class="vista" id="v-registro">
     <section class="tarjeta" id="busqueda">
-      <h1>Registro de entrega</h1>
+      <h1>Registro de despacho</h1>
       <div class="campo" id="elige-zona">
         <h2 class="rotulo" id="rotulo-zona"><b>1</b>Zona</h2>
         <div class="chips" id="chips-zona" role="group" aria-labelledby="rotulo-zona"></div>
+        <div class="aviso-plan" id="zona-nota" role="status"></div>
       </div>
       <div class="campo">
         <label class="rotulo" for="quien"><b>2</b>Nombre</label>
@@ -98,11 +99,11 @@
         <p class="sello" id="dar-estado"></p>
         <div class="recibio" id="dar-recibio"></div>
         <div class="campos" id="dar-que">
-          <div><h2 class="rotulo"><b>3</b>¿Qué se le entrega?</h2><p class="nota" id="dar-toca"></p></div>
+          <div><h2 class="rotulo"><b>3</b>¿Qué se le despacha?</h2><p class="nota" id="dar-toca"></p></div>
           <div class="productos" id="dar-productos"></div>
           <p class="sello" id="dar-resultado" role="status"></p>
           <p class="error" id="e-dar" role="alert" hidden>Pon al menos una cantidad.</p>
-          <button class="boton">Confirmar entrega</button>
+          <button class="boton">Confirmar despacho</button>
         </div>
         <button class="claro" type="button" id="dar-mas" data-mas>Darle algo más</button>
       </form>
@@ -112,18 +113,17 @@
 
   <div class="vista" id="v-historial" hidden>
     <section class="tarjeta">
-      <h1><label for="buscar">Historial de entregas</label></h1>
-      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o quién entregó"></div>
-      <div class="chips" id="chips-historial" role="group" aria-label="Filtrar por zona"></div>
+      <h1><label for="buscar">Historial de despachos</label></h1>
+      <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona o líder"></div>
       <p class="nota" id="historial-nota" role="status"></p>
-      <div class="lista" id="historial-lista"></div>
+      <div id="historial-lista"></div>
     </section>
   </div>
 
   <div class="vista" id="v-lista" hidden>
     <section class="tarjeta">
       <h1>Zonas</h1>
-      <p class="nota">Cada zona con su líder y lo que se le destinó. Toca una para cambiarla.</p>
+      <p class="nota">Primero se planifica, luego se despacha y al final cada persona la recibe. Toca una zona para cambiarla.</p>
       <ul class="gente" id="lista-zonas"></ul>
       <button class="boton" type="button" data-crear-zona>Crear zona</button>
     </section>
@@ -137,7 +137,7 @@
       <div class="campos" id="con-personas">
         <div class="buscador"><svg class="ico" aria-hidden="true"><use href="#i-buscar"/></svg><input class="entrada" id="buscar-lista" type="search" autocomplete="off" spellcheck="false" placeholder="Nombre, zona, teléfono o líder"></div>
         <div class="chips" id="chips-lista" role="group" aria-label="Filtrar por zona"></div>
-        <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por entrega"></div>
+        <div class="chips" id="chips-estado" role="group" aria-label="Filtrar por estado"></div>
         <p class="nota" id="lista-nota" role="status"></p>
         <div class="lista" id="lista-personas"></div>
       </div>
@@ -154,6 +154,8 @@
       </div>
       <h2 id="despacho-titulo">Despachado por zona</h2>
       <div id="despacho"></div>
+      <h2 id="plan-titulo">Planificado, sin despachar</h2>
+      <div id="plan"></div>
     </section>
   </div>
 
@@ -163,10 +165,12 @@
       <div><h1>Informe de despacho</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
       <h2 id="despachado-titulo">Despachado por zona</h2>
       <div id="reporte-despacho"></div>
+      <h2 id="reporte-plan-titulo">Planificado, sin despachar</h2>
+      <div id="reporte-plan"></div>
       <div class="impreso" id="informe"></div>
       <div><h2 id="recibido-titulo">Extra: recibido por la gente</h2><p class="nota" id="recibido-nota">Lo que se ha confirmado en el Registro. No cambia lo despachado.</p></div>
       <div id="reporte"></div>
-      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado por zona y a cada persona, lo que queda y, como extra, quién recibió.</p>
+      <p class="nota" id="reporte-trae">El Excel y el PDF salen completos: lo despachado y lo planificado por zona y por persona, lo que queda y, como extra, quién recibió.</p>
       <div class="acciones">
         <button class="claro" type="button" id="exportar"><svg class="ico" aria-hidden="true"><use href="#i-bajar"/></svg>Bajar Excel</button>
         <button class="claro" type="button" id="imprimir"><svg class="ico" aria-hidden="true"><use href="#i-imprimir"/></svg>Imprimir o PDF</button>
@@ -268,7 +272,7 @@
       </div>
       <fieldset class="perfiles">
         <legend>¿Qué puede hacer?</legend>
-        <label><input type="radio" name="perfil" value="entrega"><span>Entregar<small>Solo ve el Registro.</small></span></label>
+        <label><input type="radio" name="perfil" value="entrega"><span>Despachar<small>Solo ve el Registro.</small></span></label>
         <label><input type="radio" name="perfil" value="encargado"><span>Administrador<small>Ve todo y acepta usuarios.</small></span></label>
       </fieldset>
       <div class="campo" id="campo-lista">
@@ -295,7 +299,7 @@
     </div>
     <div class="campo"><label for="fz-nombre">Nombre de la zona</label><input class="entrada" id="fz-nombre" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Zona Norte" aria-describedby="e-fz"></div>
     <div class="campo"><label for="fz-lider">Líder: quién reparte ahí</label><input class="entrada" id="fz-lider" list="repartidores" maxlength="80" autocomplete="off" autocapitalize="words" placeholder="Ej. Juan y Pedro"></div>
-    <div><p class="rotulo">¿Cuánto se le destinó?</p><p class="nota" id="fz-nota"></p></div>
+    <div><p class="rotulo">¿Cuánto se le destina?</p><p class="nota" id="fz-nota"></p></div>
     <div class="productos" id="zona-productos"></div>
     <p class="error" id="e-fz" role="alert" hidden></p>
     <button class="boton">Guardar zona</button>
