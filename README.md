@@ -12,6 +12,7 @@ App web para registrar el despacho de sacos, fundas y bonos. Node sin framework 
 
 - `server.mjs`: servidor, API y tablas.
 - `publico/index.html`, `publico/app.js`, `publico/estilo.css`: las pantallas.
+- `publico/icono.svg`, `publico/icono-*.png`, `publico/app.webmanifest`: el ícono FR de la pestaña y de la pantalla de inicio del teléfono.
 - `publico/lista.js`: entiende la lista pegada (texto, WhatsApp o Excel) y avisa si los totales no cuadran.
 - `render.yaml`: despliegue en Render.
 

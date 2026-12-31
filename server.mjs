@@ -350,12 +350,15 @@ const archivos = {
   "/app.js": archivo("app.js", "text/javascript; charset=utf-8"),
   "/lista.js": archivo("lista.js", "text/javascript; charset=utf-8"),
   "/inter.woff2": archivo("inter.woff2", "font/woff2", "public, max-age=31536000, immutable"),
+  "/icono.svg": archivo("icono.svg", "image/svg+xml", "public, max-age=86400"),
+  ...Object.fromEntries([180, 192, 512].map(t => [`/icono-${t}.png`, archivo(`icono-${t}.png`, "image/png", "public, max-age=86400")])),
+  "/app.webmanifest": archivo("app.webmanifest", "application/manifest+json; charset=utf-8"),
 };
 
 const servidor = http.createServer(async (req, res) => {
   const enviar = (codigo, cuerpo, tipo, extra) => {
     const cabeceras = { "content-type": tipo, "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "same-origin", "x-robots-tag": "noindex", vary: "accept-encoding", ...extra };
-    if (tipo !== "font/woff2" && /\bgzip\b/.test(req.headers["accept-encoding"] || "")) { cuerpo = gzipSync(cuerpo); cabeceras["content-encoding"] = "gzip"; }
+    if (!/^(font|image\/png)/.test(tipo) && /\bgzip\b/.test(req.headers["accept-encoding"] || "")) { cuerpo = gzipSync(cuerpo); cabeceras["content-encoding"] = "gzip"; }
     res.writeHead(codigo, cabeceras);
     res.end(cuerpo);
   };

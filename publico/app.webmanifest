@@ -1,0 +1,14 @@
+{
+  "name": "Fausto Ruiz: registro de despacho",
+  "short_name": "Fausto Ruiz",
+  "lang": "es",
+  "start_url": "/",
+  "display": "browser",
+  "theme_color": "#d32f2f",
+  "background_color": "#f5f6f8",
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
