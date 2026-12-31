@@ -127,11 +127,21 @@
 
   <div class="vista" id="v-lista" hidden>
     <section class="tarjeta">
-      <h1>Zonas</h1>
-      <p class="nota">Primero se planifica, luego se despacha y al final cada persona la recibe. Toca una zona para cambiarla.</p>
-      <ul class="gente" id="lista-zonas"></ul>
-      <button class="boton" type="button" data-crear-zona>Crear zona</button>
+      <div><h1>Zonas</h1><p class="nota">Lo que se le dio a cada líder en total y, debajo, a qué zonas fue.</p></div>
+      <div id="lideres-despacho"></div>
+      <div class="campos" id="lideres-plan-bloque" hidden>
+        <div><h2>Planificado, sin despachar</h2><p class="nota">Todavía no ha salido, así que no se resta de lo que queda.</p></div>
+        <div class="campos" id="lideres-plan"></div>
+      </div>
     </section>
+    <details class="tarjeta plegable" id="cambiar-zonas">
+      <summary><h2>Crear o cambiar zonas<small class="parcial" id="zonas-revisar"></small></h2><svg class="ico" aria-hidden="true"><use href="#i-ir"/></svg></summary>
+      <div class="campos">
+        <p class="nota">Aquí se pone el líder de cada zona y lo que se le destina. Toca una zona para cambiarla.</p>
+        <ul class="gente" id="lista-zonas"></ul>
+        <button class="boton" type="button" data-crear-zona>Crear zona</button>
+      </div>
+    </details>
     <section class="tarjeta" id="personas">
       <h2><label for="buscar-lista">Personas en la lista</label></h2>
       <div class="acciones">
@@ -157,7 +167,7 @@
         <button class="claro" type="button" data-inventario="suma"><svg class="ico" aria-hidden="true"><use href="#i-mas"/></svg>Llegó más</button>
         <button class="claro" type="button" data-inventario="conteo"><svg class="ico" aria-hidden="true"><use href="#i-registro"/></svg>Corregir</button>
       </div>
-      <h2 id="despacho-titulo">Despachado por zona</h2>
+      <h2 id="despacho-titulo">Despachado a cada líder</h2>
       <div id="despacho"></div>
       <h2 id="plan-titulo">Planificado, sin despachar</h2>
       <div id="plan"></div>
@@ -169,11 +179,11 @@
       <div class="impreso"><svg class="logo" role="img" aria-label="Fausto Ruiz"><use href="#logo"/></svg></div>
       <div><h1>Informe de despacho</h1><p class="nota"><span class="impreso" id="informe-fecha"></span><span id="reporte-nota"></span></p></div>
       <div class="campos" id="despachado-bloque">
-        <div><h2>Despachado por zona</h2><p class="nota">Lo que ya salió del almacén para cada zona.</p></div>
+        <div><h2>Despachado a cada líder</h2><p class="nota">Lo que se le dio en total y, debajo, a qué zonas fue.</p></div>
         <div id="reporte-despacho"></div>
       </div>
       <div class="campos" id="plan-bloque">
-        <div><h2>Planificado por zona</h2><p class="nota">Todavía no ha salido, así que no se resta de lo que queda.</p></div>
+        <div><h2>Planificado para cada líder</h2><p class="nota">Todavía no ha salido, así que no se resta de lo que queda.</p></div>
         <div id="reporte-plan"></div>
       </div>
       <div class="impreso" id="informe"></div>
