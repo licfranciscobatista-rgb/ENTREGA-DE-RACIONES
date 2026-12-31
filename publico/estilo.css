@@ -116,8 +116,6 @@ select.entrada{appearance:none;-webkit-appearance:none;padding-right:40px;backgr
 .persona .recibida .ico{width:20px;height:20px;stroke-width:2.500}
 .persona>.ico{color:var(--borde);width:20px;height:20px}
 .persona[data-nueva]>.ico{color:var(--rojo);width:24px;height:24px}
-.plegable{display:block}.plegable summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;list-style:none;cursor:pointer}.plegable summary::-webkit-details-marker{display:none}
-.plegable summary>.ico{width:20px;height:20px;color:var(--gris);transition:transform .18s}.plegable[open] summary>.ico{transform:rotate(90deg)}.plegable[open] summary{margin-bottom:12px}.plegable small{display:block;font-size:14px;letter-spacing:0}.plegable small:empty{display:none}
 .despacho{border-top:1px solid var(--linea)}
 .despacho summary,.despacho li{display:flex;align-items:center;gap:10px;min-width:0}
 .despacho summary{padding:12px 0;min-height:64px;list-style:none;cursor:pointer}.despacho summary::-webkit-details-marker{display:none}
@@ -150,6 +148,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .reparto tbody .lider>*{padding-top:14px;padding-bottom:4px;font-weight:700}.reparto .lider th{font-size:17px}.reparto .lider td{font-size:20px;line-height:1.1}
 .reparto tbody .destino>*{padding-top:4px;padding-bottom:4px;border-top:0;color:var(--gris);font-weight:400}.reparto .destino th{padding-left:14px}.reparto .destino td{font-size:17px}
 .reparto tbody tr:is(:last-child,:has(+.lider))>*{padding-bottom:14px}
+.reparto [data-abre]{cursor:pointer}.reparto th button{display:inline-flex;align-items:center;gap:4px;min-height:28px;margin:-3px 0;padding:0;border:0;border-radius:6px;background:none;font:inherit;text-align:left}.reparto th button .ico{width:18px;height:18px;color:var(--gris)}
 .reparto small{display:block;color:var(--gris);font-size:14px;font-weight:400}
 .reparto i{display:block;height:8px;margin-top:6px;border-radius:4px;background:var(--rojo-suave);overflow:hidden}
 .reparto i b{display:block;height:100%;border-radius:4px;background:var(--rojo)}
@@ -173,7 +172,7 @@ dialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:18
 dialog .cabeza{align-items:center}
 dialog h2{font-size:20px;overflow-wrap:anywhere;min-width:0}
 .cerrar{width:44px;height:44px;margin:-6px -8px -6px 0;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:none}
-#ficha-detalle{margin-top:-10px;font-size:16px}
+#ficha-detalle{margin-top:-10px;font-size:16px}#fl-total{font-weight:600}
 .recibio{padding:6px 14px 12px;border-radius:12px;background:var(--suave)}
 #dar-despachado{font-size:18px;font-weight:600}
 .persona small.corta{color:var(--rojo-fuerte);font-weight:600}
@@ -215,7 +214,7 @@ dialog h2{font-size:20px;overflow-wrap:anywhere;min-width:0}
 
 @media (max-width:420px){.lado{gap:6px}.estado{display:grid;grid-template-columns:auto auto;gap:0 7px;padding-inline:10px;border-radius:16px}.estado::before{grid-row:1/3}.estado span{grid-column:2}}
 @media (max-width:340px){.lista tr{grid-template-columns:auto auto auto minmax(0,1fr)}.lista .accion{grid-area:4/1/5/5;justify-self:start;padding-top:6px}}
-@media (hover:hover){.boton:hover:not(:disabled){background:var(--rojo-fuerte)}.claro:hover,.persona:hover,.cerrar:hover{background:var(--suave)}.chips button:not([aria-pressed=true]):hover{background:var(--suave)}.paso button:hover:not(:disabled){background:var(--suave-toque)}.paso button:last-child:hover{background:var(--rojo-toque)}.lista button:hover{background:var(--suave-toque)}}
+@media (hover:hover){.boton:hover:not(:disabled){background:var(--rojo-fuerte)}.claro:hover,.persona:hover,.cerrar:hover{background:var(--suave)}.chips button:not([aria-pressed=true]):hover{background:var(--suave)}tr[data-abre]:hover>*{background:var(--suave)}.paso button:hover:not(:disabled){background:var(--suave-toque)}.paso button:last-child:hover{background:var(--rojo-toque)}.lista button:hover{background:var(--suave-toque)}}
 
 @media (min-width:640px){
   .lista thead{position:static;width:auto;height:auto;clip-path:none}

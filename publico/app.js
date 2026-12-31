@@ -192,6 +192,7 @@ function pintar() {
   const datos = vista(), { grupos } = datos;
   pintarZonas(grupos.map(g => g.zona));
   ({ registro: pintarRegistro, historial: pintarHistorial, lista: pintarLista, inventario: pintarInventario, reportes: pintarReporte, usuarios: pintarUsuarios })[seccion](datos, grupos);
+  if ($("#ficha-lider").open) pintarLider(grupos);
 }
 
 function cuando(iso) {
@@ -218,7 +219,7 @@ function tablaRecibido(datos, grupos) {
 const quienes = g => g.casa && g.gente.length && g.gente.length < 5 ? juntar(g.gente.map(p => p.nombre)) : g.gente.length ? dePersonas(g.gente.length) : "Sin personas";
 const repartio = p => esCasa(p) ? "" : p.reparte || "";
 function tablaCantidades(filas, pie) {
-  const fila = ([nombre, c, debajo = [], clase = ""]) => `<tr class="${clase}"><th scope="row">${esc(nombre)}${renglones(debajo)}</th>${TIPOS.map(t => `<td${c[t] < 0 ? ` class="menos"` : ""}>${num(c[t])}</td>`).join("")}</tr>`;
+  const fila = ([nombre, c, debajo = [], clase = "", abre]) => `<tr class="${clase}"${abre === undefined ? "" : ` data-abre="${esc(abre)}"`}><th scope="row">${abre === undefined ? esc(nombre) : `<button type="button" data-abre="${esc(abre)}">${esc(nombre)}${icono("ir")}</button>`}${renglones(debajo)}</th>${TIPOS.map(t => `<td${c[t] < 0 ? ` class="menos"` : ""}>${num(c[t])}</td>`).join("")}</tr>`;
   return `<table class="reparto"><thead><tr><th scope="col">Líder y zona</th>${TIPOS.map(t => `<th scope="col">${PRODUCTOS[t].nombre}</th>`).join("")}</tr></thead><tbody>${filas.map(fila).join("")}</tbody><tfoot>${pie.map(fila).join("")}</tfoot></table>`;
 }
 // Primero, lo que se le dio a cada líder en total; debajo, a qué zonas fue. «William y Odelin» y «Odelin y William» son los mismos.
@@ -227,19 +228,20 @@ function porLider(grupos) {
   const suyas = new Map();
   for (const g of grupos) {
     const clave = claveLider(g);
-    if (!suyas.has(clave)) suyas.set(clave, { nombre: g.casa ? g.zona : parejas.get(clave) || "Sin líder", orden: g.casa ? 2 : g.lider ? 0 : 1, casa: g.casa, zonas: [] });
+    if (!suyas.has(clave)) suyas.set(clave, { clave, nombre: g.casa ? g.zona : parejas.get(clave) || "Sin líder", orden: g.casa ? 2 : g.lider ? 0 : 1, casa: g.casa, zonas: [] });
     suyas.get(clave).zonas.push(g);
   }
   return [...suyas.values()].map(l => ({ ...l, total: sumar(l.zonas.map(g => g.plan)) })).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es"));
 }
-const filasLider = (grupos, conPersonas) => porLider(grupos).flatMap(l => [[l.nombre, l.total, l.casa ? l.zonas.map(g => esc(quienes(g))) : [], "lider"], ...(l.casa ? [] : l.zonas.map(g => [g.zona, g.plan, conPersonas ? [esc(quienes(g))] : [], "destino"]))]);
+// «personas» pone cuánta gente hay en cada zona; «tocar», que el nombre del líder abra su menú.
+const filasLider = (grupos, { personas, tocar } = {}) => porLider(grupos).flatMap(l => [[l.nombre, l.total, l.casa ? l.zonas.map(g => esc(quienes(g))) : tocar && l.zonas.some(porRevisar) ? [`<span class="parcial">${cuenta(l.zonas.filter(porRevisar).length, "zona", "zonas")} por revisar</span>`] : [], "lider", tocar ? l.clave : undefined], ...(l.casa ? [] : l.zonas.map(g => [g.zona, g.plan, personas ? [esc(quienes(g))] : [], "destino"]))]);
 // Lo despachado, lo que llegó y lo que queda.
-const tablaDespacho = ({ contado, entro, despachado, queda, grupos }, conPersonas) => tablaCantidades(filasLider(grupos.filter(g => !g.planificada), conPersonas), [["Total despachado", despachado], ...(contado ? [["Llegó", entro], ["Queda", queda, [], "resta"]] : [])]);
+const tablaDespacho = ({ contado, entro, despachado, queda, grupos }, como) => tablaCantidades(filasLider(grupos.filter(g => !g.planificada), como), [["Total despachado", despachado], ...(contado ? [["Llegó", entro], ["Queda", queda, [], "resta"]] : [])]);
 // Lo planificado todavía no ha salido: dice cuánto quedaría al despacharlo.
 const quedaria = ({ queda, planificado }) => porTipo(t => queda[t] - planificado[t]);
-function tablaPlan(datos, conPersonas) {
+function tablaPlan(datos, como) {
   const plan = datos.grupos.filter(g => g.planificada);
-  return !plan.length ? "" : tablaCantidades(filasLider(plan, conPersonas), [["Total planificado", datos.planificado], ...(datos.contado ? [["Quedaría", quedaria(datos), [], "resta"]] : [])]);
+  return !plan.length ? "" : tablaCantidades(filasLider(plan, como), [["Total planificado", datos.planificado], ...(datos.contado ? [["Quedaría", quedaria(datos), [], "resta"]] : [])]);
 }
 const lineaPersona = p => [esc(p.zona), p.reparte && `Reparte ${esc(p.reparte)}`, esc(p.nota), ...p.telefono.split(" / ").filter(Boolean).map(t => `<a href="tel:${esc(t.replace(/[^\d+]/g, ""))}">${esc(t)}</a>`)].filter(Boolean).join("<br>");
 // A la derecha, lo despachado; debajo del nombre, como dato extra, si ya lo recibió.
@@ -338,24 +340,36 @@ function pintarHistorial({ gente }, grupos) {
 }
 $("#historial-lista").addEventListener("toggle", e => { if (!limpio($("#buscar").value)) e.target.open ? abiertos.add(e.target.dataset.clave) : abiertos.delete(e.target.dataset.clave); }, true);
 const ESTADOS = { "": ["Todas", () => true], plan: ["Planificadas", esPlan], faltan: ["Faltan", p => !p.listo && !esPlan(p) && !esCasa(p)], parcial: ["Parcial", p => p.recibidas.length > 0 && !p.listo], listos: ["Completo", p => p.listo] };
-// Lo que hay que mirar de una zona: no tiene líder, o su lista no pide lo mismo que se le destinó.
-const porRevisar = g => !g.casa && (!g.lider || TIPOS.some(t => g.pide[t] !== g.plan[t]));
+// El menú de un líder: su total y sus zonas, cada una con su gente y su estado; al tocar una se cambia. En lo que entrega la casa salen las personas.
+let liderAbierto = "";
+function pintarLider(grupos) {
+  const l = porLider(grupos).find(x => x.clave === liderAbierto), salio = sumar(grupos.filter(g => claveLider(g) === liderAbierto).map(g => g.despachado)), falta = sumar(grupos.filter(g => claveLider(g) === liderAbierto).map(g => g.planificado));
+  if (!l) return $("#ficha-lider").close();
+  $("#fl-titulo").textContent = l.nombre;
+  $("#fl-total").innerHTML = [detalle(salio).length && `Despachado en total: ${juntar(detalle(salio))}.`, detalle(falta).length && `Planificado: ${juntar(detalle(falta))}.`].filter(Boolean).join("<br>") || "Nada destinado todavía.";
+  $("#fl-nota").textContent = l.casa ? "Toca a una persona para cambiarla." : "Toca una zona para cambiarla.";
+  poner("#fl-zonas", l.casa ? l.zonas.flatMap(g => g.gente).map(p => `<li><button type="button" class="persona" data-cambiar="${esc(p.id)}"><span>${esc(p.nombre)}${renglones([p.nota, p.telefono].map(esc))}</span><span class="toca">${detalle(p).map(x => `<span>${x}</span>`).join("")}</span>${icono("ir")}</button></li>`).join("") : l.zonas.map(filaZona).join(""));
+}
+function abrirLider(clave) {
+  liderAbierto = clave; $("#ficha-lider").showModal(); pintarLider(vista().grupos);
+  $("#fl-titulo").focus({ preventScroll: true });
+}
+$("#ficha-lider").addEventListener("click", e => { if (e.target === e.currentTarget) e.currentTarget.close(); }); // al tocar afuera
+// Lo que hay que mirar de una zona: no tiene líder, o su lista pide más de lo que se le destinó.
+const porRevisar = g => !g.casa && (!g.lider || TIPOS.some(t => g.pide[t] > g.plan[t]));
 // Para cambiarla, cada zona dice su líder y lo que se le destinó; si la lista pide otra cosa, avisa lo que falta o lo que está sin repartir.
 function filaZona(g) {
   const pideMas = loQueFalta(g.pide, g.plan), sobra = loQueFalta(g.plan, g.pide), cantidades = detalle(g.plan);
   const avisos = [pideMas && `La lista pide de más: ${pideMas}`, sobra && `Sin repartir: ${sobra}`].filter(Boolean);
   const estado = g.planificada ? `<span class="parcial">Planificada</span>` : `<span class="ya">Despachada</span>`;
-  return `<li><button type="button" class="persona" ${g.casa ? "data-casa" : `data-editar-zona="${esc(g.clave)}"`}><span>${esc(g.zona)}${renglones([g.casa ? "" : g.lider ? `Líder: ${esc(g.lider)}` : `<span class="parcial">Sin líder</span>`, esc(quienes(g)), estado])}${g.entregas.length ? `<small>Recibieron ${num(g.listos)} de ${num(g.gente.length)}</small>` : ""}${avisos.map(a => `<small class="${pideMas ? "corta" : ""}">${a}</small>`).join("")}</span><span class="toca">${(cantidades.length ? cantidades : ["Nada destinado"]).map(x => `<span>${x}</span>`).join("")}</span>${icono("ir")}</button></li>`;
+  return `<li><button type="button" class="persona" data-editar-zona="${esc(g.clave)}"><span>${esc(g.zona)}${renglones([g.lider ? `Líder: ${esc(g.lider)}` : `<span class="parcial">Sin líder</span>`, esc(quienes(g)), estado])}${g.entregas.length ? `<small>Recibieron ${num(g.listos)} de ${num(g.gente.length)}</small>` : ""}${avisos.map(a => `<small class="${pideMas ? "corta" : ""}">${a}</small>`).join("")}</span><span class="toca">${(cantidades.length ? cantidades : ["Nada destinado"]).map(x => `<span>${x}</span>`).join("")}</span>${icono("ir")}</button></li>`;
 }
 function pintarLista(datos, grupos) {
   let { gente } = datos;
-  const salieron = grupos.filter(g => !g.planificada), plan = grupos.filter(g => g.planificada), revisar = grupos.filter(porRevisar).length;
-  poner("#lideres-despacho", salieron.length ? tablaCantidades(filasLider(salieron), [["Total despachado", datos.despachado]]) : `<p class="vacio">${grupos.length ? "Todavía no se ha despachado nada." : "Todavía no hay zonas. Crea la primera, con su líder y lo que se le destinó."}</p>`);
-  if (!grupos.length) $("#cambiar-zonas").open = true; // para crear la primera
+  const salieron = grupos.filter(g => !g.planificada), plan = grupos.filter(g => g.planificada);
+  poner("#lideres-despacho", salieron.length ? tablaCantidades(filasLider(salieron, { tocar: true }), [["Total despachado", datos.despachado]]) : `<p class="vacio">${grupos.length ? "Todavía no se ha despachado nada." : "Todavía no hay zonas. Crea la primera, con su líder y lo que se le destinó."}</p>`);
   $("#lideres-plan-bloque").hidden = !plan.length;
-  poner("#lideres-plan", plan.length ? tablaCantidades(filasLider(plan), [["Total planificado", datos.planificado]]) + plan.filter(g => detalle(g.plan).length).map(g => `<button type="button" class="claro despachar" data-despachar="${esc(g.clave)}">Despachar ${esc(g.zona)}</button>`).join("") : "");
-  $("#zonas-revisar").textContent = revisar ? `${cuenta(revisar, "zona", "zonas")} por revisar` : "";
-  poner("#lista-zonas", grupos.map(filaZona).join(""));
+  poner("#lideres-plan", plan.length ? tablaCantidades(filasLider(plan, { tocar: true }), [["Total planificado", datos.planificado]]) + plan.filter(g => detalle(g.plan).length).map(g => `<button type="button" class="claro despachar" data-despachar="${esc(g.clave)}">Despachar ${esc(g.zona)}</button>`).join("") : "");
   $("#con-personas").hidden = !gente.length; $("#sin-personas").hidden = gente.length > 0;
   pintarFiltro("lista", grupos.filter(g => g.gente.length));
   gente = gente.filter(enFiltro("lista"));
@@ -385,8 +399,8 @@ function pintarReporte(datos, grupos) {
   $("#exportar").disabled = $("#imprimir").disabled = !grupos.length;
   $("#reporte-nota").textContent = !salieron.length ? "Todavía no se ha despachado nada." : `Despachado${n ? ` a ${dePersonas(n)}${casa ? ", más lo entregado por FAUSTO RUIZ" : ""}` : casa ? " por FAUSTO RUIZ" : ""}: ${juntar(detalle(despachado)) || "nada"}.`;
   $("#despachado-bloque").hidden = $("#recibido-bloque").hidden = !salieron.length;
-  $("#reporte-despacho").innerHTML = salieron.length ? tablaDespacho(datos, true) : "";
-  $("#reporte-plan").innerHTML = tablaPlan(datos, true); $("#plan-bloque").hidden = !$("#reporte-plan").innerHTML;
+  $("#reporte-despacho").innerHTML = salieron.length ? tablaDespacho(datos, { personas: true }) : "";
+  $("#reporte-plan").innerHTML = tablaPlan(datos, { personas: true }); $("#plan-bloque").hidden = !$("#reporte-plan").innerHTML;
   $("#reporte").innerHTML = datos.entregas.length ? tablaRecibido(datos, salieron.filter(g => !g.casa)) : `<p class="vacio">Todavía no se ha confirmado que nadie haya recibido.</p>`;
 }
 // Persona por persona, lo despachado o lo planificado; lo que se dio fuera de la lista va con su zona.
@@ -775,9 +789,10 @@ async function quitarUsuario(boton) {
 /* ---------- Botones, buscadores y reportes ---------- */
 
 document.addEventListener("click", e => {
-  const b = e.target.closest("button"), d = b?.dataset;
+  const b = e.target.closest("button, tr[data-abre]"), d = b?.dataset;
   if (!d) return;
   const persona = id => vista().gente.find(p => p.id === id);
+  if (b.closest("#ficha-lider")) $("#ficha-lider").close(); // de su menú se pasa a la ficha
   if ("cerrar" in d) b.closest("dialog").close();
   else if (d.zona) elegirZona(d.zona);
   else if (d.persona && persona(d.persona)) { elegida = d.persona; $("#quien").value = persona(elegida).nombre; abiertaA = Date.now(); pintar(); irAlBoton(); }
@@ -788,7 +803,7 @@ document.addEventListener("click", e => {
   else if (d.deshacer) { ultima = null; encolar("/api/quitar", { id: d.deshacer }); avisar("Despacho deshecho"); }
   else if (d.inventario) { const { contado, queda } = vista(); abrir({ tipo: "inventario", suma: d.inventario === "suma", primera: !contado, queda }); }
   else if (d.filtro) { filtro[d.filtro] = d.clave; pintar(); }
-  else if ("casa" in d) { filtro.lista = igualar(CASA); filtro.estado = $("#buscar-lista").value = ""; pintar(); $("#lista-personas").scrollIntoView({ block: "center" }); }
+  else if ("abre" in d) abrirLider(d.abre);
   else if ("nueva" in d) abrir({ tipo: "nueva", nombre: limpio($("#quien").value) });
   else if (d.lider) ponerLiderZona(d.lider);
   else if ("otroRepartidor" in d) otroRepartidor(b);

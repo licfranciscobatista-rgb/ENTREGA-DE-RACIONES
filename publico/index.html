@@ -127,21 +127,14 @@
 
   <div class="vista" id="v-lista" hidden>
     <section class="tarjeta">
-      <div><h1>Zonas</h1><p class="nota">Lo que se le dio a cada líder en total y, debajo, a qué zonas fue.</p></div>
+      <div><h1>Zonas</h1><p class="nota">Lo que se le dio a cada líder en total y, debajo, a qué zonas fue. Toca a un líder para ver o cambiar sus zonas.</p></div>
       <div id="lideres-despacho"></div>
       <div class="campos" id="lideres-plan-bloque" hidden>
         <div><h2>Planificado, sin despachar</h2><p class="nota">Todavía no ha salido, así que no se resta de lo que queda.</p></div>
         <div class="campos" id="lideres-plan"></div>
       </div>
+      <button class="boton" type="button" data-crear-zona>Crear zona</button>
     </section>
-    <details class="tarjeta plegable" id="cambiar-zonas">
-      <summary><h2>Crear o cambiar zonas<small class="parcial" id="zonas-revisar"></small></h2><svg class="ico" aria-hidden="true"><use href="#i-ir"/></svg></summary>
-      <div class="campos">
-        <p class="nota">Aquí se pone el líder de cada zona y lo que se le destina. Toca una zona para cambiarla.</p>
-        <ul class="gente" id="lista-zonas"></ul>
-        <button class="boton" type="button" data-crear-zona>Crear zona</button>
-      </div>
-    </details>
     <section class="tarjeta" id="personas">
       <h2><label for="buscar-lista">Personas en la lista</label></h2>
       <div class="acciones">
@@ -211,6 +204,17 @@
     </section>
   </div>
 </main>
+
+<dialog id="ficha-lider" aria-labelledby="fl-titulo">
+  <form novalidate>
+    <div class="cabeza">
+      <h2 id="fl-titulo" tabindex="-1"></h2>
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button>
+    </div>
+    <div><p id="fl-total"></p><p class="nota" id="fl-nota"></p></div>
+    <ul class="gente" id="fl-zonas"></ul>
+  </form>
+</dialog>
 
 <dialog id="ficha" aria-labelledby="ficha-titulo">
   <form id="forma" novalidate>
